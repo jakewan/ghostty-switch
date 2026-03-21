@@ -37,6 +37,9 @@ func Browse(opts Options) (string, error) {
 			return "", err
 		}
 	} else {
+		if opts.CuratedPath == "" {
+			return "", fmt.Errorf("curated-themes path not configured (set curated-themes in config or use --all)")
+		}
 		items, err = readCuratedThemes(opts.CuratedPath)
 		if err != nil {
 			return "", err

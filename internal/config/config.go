@@ -60,10 +60,15 @@ func (c *Config) validate() error {
 		return fmt.Errorf("override-file is required")
 	}
 
+	seenFontNames := make(map[string]bool, len(c.Fonts))
 	for _, f := range c.Fonts {
 		if f.Name == "" {
 			return fmt.Errorf("font entry missing name")
 		}
+		if seenFontNames[f.Name] {
+			return fmt.Errorf("duplicate font name %q", f.Name)
+		}
+		seenFontNames[f.Name] = true
 		if f.Family == "" {
 			return fmt.Errorf("font %q missing family", f.Name)
 		}

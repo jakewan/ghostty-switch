@@ -2,6 +2,7 @@ package theme
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 )
@@ -48,7 +49,7 @@ func TestBrowseAllUsesAllPrompt(t *testing.T) {
 	// but we can test the prompt behavior by providing a curated path
 	// that won't be used in --all mode. This test will fail in CI
 	// without ghostty. Skip if ghostty is not available.
-	if _, err := os.Stat("/usr/bin/ghostty"); err != nil {
+	if _, err := exec.LookPath("ghostty"); err != nil {
 		t.Skip("ghostty not installed, skipping --all test")
 	}
 
@@ -97,6 +98,24 @@ func TestBrowseMissingCuratedFile(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("expected error for missing curated file")
+	}
+}
+
+func TestBrowseEmptyCuratedPath(t *testing.T) {
+	mockFzf := func(_ []string, _ string) (string, error) {
+		t.Fatal("fzf should not be called")
+		return "", nil
+	}
+
+	_, err := Browse(Options{
+		CuratedPath: "",
+		FzfRun:      mockFzf,
+	})
+	if err == nil {
+		t.Fatal("expected error for empty curated path")
+	}
+	if got := err.Error(); got != "curated-themes path not configured (set curated-themes in config or use --all)" {
+		t.Errorf("error = %q, want curated-themes not configured message", got)
 	}
 }
 

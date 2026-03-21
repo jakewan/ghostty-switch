@@ -69,6 +69,20 @@ fonts:
 `,
 			wantErr: `font "Test" has invalid size 0`,
 		},
+		{
+			name: "duplicate font name",
+			yaml: `
+override-file: /tmp/overrides
+fonts:
+  - name: "Mono"
+    family: "JetBrains Mono"
+    size: 14
+  - name: "Mono"
+    family: "Fira Code"
+    size: 12
+`,
+			wantErr: `duplicate font name "Mono"`,
+		},
 	}
 
 	for _, tt := range tests {
