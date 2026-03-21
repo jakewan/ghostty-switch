@@ -193,11 +193,12 @@ func TestCLIConfigFlagWithoutValue(t *testing.T) {
 
 func TestCLIConfigFlagSwallowsSubcommand(t *testing.T) {
 	bin := buildBinary(t)
-	// Bug case: "theme" is a valid subcommand but should not be consumed as --config's value
+	// Regression: when "theme" (a valid subcommand name) follows --config,
+	// it is consumed as the config value, leaving no subcommand — expect usage error.
 	cmd := exec.Command(bin, "--config", "theme")
 	out, err := cmd.CombinedOutput()
 	if err == nil {
-		t.Fatal("expected non-zero exit when --config swallows subcommand")
+		t.Fatal("expected non-zero exit when --config is given a value but no subcommand is provided")
 	}
 	if !strings.Contains(string(out), "Usage:") {
 		t.Errorf("expected usage output, got: %s", out)
