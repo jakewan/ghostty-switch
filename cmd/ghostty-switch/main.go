@@ -30,28 +30,27 @@ Options:
 `
 
 func main() {
-	if len(os.Args) < 2 {
-		fmt.Fprint(os.Stderr, usage)
-		os.Exit(1)
-	}
+	globalFlags := flag.NewFlagSet("ghostty-switch", flag.ContinueOnError)
+	configFlag := globalFlags.String("config", "", "path to config file")
+	globalFlags.Usage = func() {} // suppress default; we print our own
 
-	// Global config flag — must appear before the subcommand
-	configPath := ""
-	for i, arg := range os.Args[1:] {
-		if arg == "--config" && i+2 < len(os.Args) {
-			configPath = os.Args[i+2]
-			// Remove --config and its value from args
-			os.Args = append(os.Args[:i+1], os.Args[i+3:]...)
-			break
+	if err := globalFlags.Parse(os.Args[1:]); err != nil {
+		if err == flag.ErrHelp {
+			fmt.Print(usage)
+			return
 		}
-	}
-
-	if len(os.Args) < 2 {
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(1)
 	}
 
-	subcmd := os.Args[1]
+	remaining := globalFlags.Args()
+	if len(remaining) < 1 {
+		fmt.Fprint(os.Stderr, usage)
+		os.Exit(1)
+	}
+
+	subcmd := remaining[0]
+	subcmdArgs := remaining[1:]
 
 	// Handle help before loading config
 	switch subcmd {
@@ -60,7 +59,7 @@ func main() {
 		return
 	}
 
-	cfg, err := loadConfig(configPath)
+	cfg, err := loadConfig(*configFlag)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
@@ -68,11 +67,11 @@ func main() {
 
 	switch subcmd {
 	case "profile":
-		runProfile(cfg)
+		runProfile(cfg, subcmdArgs)
 	case "theme":
-		runTheme(cfg)
+		runTheme(cfg, subcmdArgs)
 	case "font":
-		runFont(cfg)
+		runFont(cfg, subcmdArgs)
 	case "current":
 		runCurrent(cfg)
 	default:
@@ -95,23 +94,23 @@ func loadConfig(explicit string) (*config.Config, error) {
 	return config.Load(path)
 }
 
-func runProfile(cfg *config.Config) {
+func runProfile(cfg *config.Config, args []string) {
 	fs := flag.NewFlagSet("profile", flag.ExitOnError)
 	listFlag := fs.Bool("list", false, "list available profiles")
-	_ = fs.Parse(os.Args[2:])
+	_ = fs.Parse(args)
 
 	if *listFlag {
 		profile.List(cfg.Profiles, os.Stdout)
 		return
 	}
 
-	args := fs.Args()
-	if len(args) == 0 {
+	positional := fs.Args()
+	if len(positional) == 0 {
 		fmt.Fprintln(os.Stderr, "Usage: ghostty-switch profile <name> | --list")
 		os.Exit(1)
 	}
 
-	name := args[0]
+	name := positional[0]
 	settings, ok := cfg.Profiles[name]
 	if !ok {
 		fmt.Fprintf(os.Stderr, "error: unknown profile %q\n", name)
@@ -129,7 +128,7 @@ func runProfile(cfg *config.Config) {
 	fmt.Println("Reload Ghostty with Ctrl+Shift+, to apply.")
 }
 
-func runTheme(cfg *config.Config) {
+func runTheme(cfg *config.Config, args []string) {
 	if err := fzf.RequireBinary(); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
@@ -137,7 +136,7 @@ func runTheme(cfg *config.Config) {
 
 	fs := flag.NewFlagSet("theme", flag.ExitOnError)
 	allFlag := fs.Bool("all", false, "browse all Ghostty themes")
-	_ = fs.Parse(os.Args[2:])
+	_ = fs.Parse(args)
 
 	selected, err := theme.Browse(theme.Options{
 		CuratedPath: cfg.CuratedThemes,
@@ -171,7 +170,7 @@ func runTheme(cfg *config.Config) {
 	fmt.Println("Reload Ghostty with Ctrl+Shift+, to apply.")
 }
 
-func runFont(cfg *config.Config) {
+func runFont(cfg *config.Config, _ []string) {
 	if err := fzf.RequireBinary(); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)

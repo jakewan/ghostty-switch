@@ -179,6 +179,32 @@ func TestCLIProfileApply(t *testing.T) {
 	}
 }
 
+func TestCLIConfigFlagWithoutValue(t *testing.T) {
+	bin := buildBinary(t)
+	cmd := exec.Command(bin, "--config")
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatal("expected non-zero exit when --config has no value")
+	}
+	if !strings.Contains(string(out), "Usage:") {
+		t.Errorf("expected usage output, got: %s", out)
+	}
+}
+
+func TestCLIConfigFlagSwallowsSubcommand(t *testing.T) {
+	bin := buildBinary(t)
+	// Regression: when "theme" (a valid subcommand name) follows --config,
+	// it is consumed as the config value, leaving no subcommand — expect usage error.
+	cmd := exec.Command(bin, "--config", "theme")
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatal("expected non-zero exit when --config is given a value but no subcommand is provided")
+	}
+	if !strings.Contains(string(out), "Usage:") {
+		t.Errorf("expected usage output, got: %s", out)
+	}
+}
+
 func TestCLIProfileUnknown(t *testing.T) {
 	bin := buildBinary(t)
 	dir := t.TempDir()
