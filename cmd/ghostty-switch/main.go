@@ -3,7 +3,10 @@ package main
 import (
 	"flag"
 	"fmt"
+	"maps"
 	"os"
+	"slices"
+	"sort"
 
 	"github.com/jakewan/ghostty-switch/internal/config"
 	"github.com/jakewan/ghostty-switch/internal/font"
@@ -95,7 +98,7 @@ func loadConfig(explicit string) (*config.Config, error) {
 func runProfile(cfg *config.Config) {
 	fs := flag.NewFlagSet("profile", flag.ExitOnError)
 	listFlag := fs.Bool("list", false, "list available profiles")
-	fs.Parse(os.Args[2:])
+	_ = fs.Parse(os.Args[2:])
 
 	if *listFlag {
 		profile.List(cfg.Profiles, os.Stdout)
@@ -134,7 +137,7 @@ func runTheme(cfg *config.Config) {
 
 	fs := flag.NewFlagSet("theme", flag.ExitOnError)
 	allFlag := fs.Bool("all", false, "browse all Ghostty themes")
-	fs.Parse(os.Args[2:])
+	_ = fs.Parse(os.Args[2:])
 
 	selected, err := theme.Browse(theme.Options{
 		CuratedPath: cfg.CuratedThemes,
@@ -215,8 +218,10 @@ func runCurrent(cfg *config.Config) {
 		return
 	}
 
-	// Print in a readable format
-	for k, v := range settings {
-		fmt.Printf("%s = %s\n", k, v)
+	// Print in sorted order for deterministic output
+	keys := slices.Collect(maps.Keys(settings))
+	sort.Strings(keys)
+	for _, k := range keys {
+		fmt.Printf("%s = %s\n", k, settings[k])
 	}
 }

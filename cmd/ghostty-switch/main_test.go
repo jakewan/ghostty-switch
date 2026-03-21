@@ -1,0 +1,196 @@
+package main
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// buildBinary builds the ghostty-switch binary into the test temp directory
+// and returns the path to the binary.
+func buildBinary(t *testing.T) string {
+	t.Helper()
+	bin := filepath.Join(t.TempDir(), "ghostty-switch")
+	cmd := exec.Command("go", "build", "-o", bin, ".")
+	cmd.Dir = "."
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("build failed: %v\n%s", err, out)
+	}
+	return bin
+}
+
+// writeTestConfig creates a minimal YAML config in dir and returns the path.
+func writeTestConfig(t *testing.T, dir string, overridePath string) string {
+	t.Helper()
+	configPath := filepath.Join(dir, "config.yml")
+	content := "override-file: " + overridePath + "\n" +
+		"profiles:\n" +
+		"  dark:\n" +
+		"    theme: Nord\n" +
+		"    font-family: JetBrains Mono\n" +
+		"  light:\n" +
+		"    theme: Gruvbox Light\n"
+	if err := os.WriteFile(configPath, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return configPath
+}
+
+func TestCLINoArgs(t *testing.T) {
+	bin := buildBinary(t)
+	cmd := exec.Command(bin)
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatal("expected non-zero exit with no args")
+	}
+	if !strings.Contains(string(out), "Usage:") {
+		t.Errorf("expected usage output, got: %s", out)
+	}
+}
+
+func TestCLIHelp(t *testing.T) {
+	bin := buildBinary(t)
+
+	for _, arg := range []string{"-h", "--help", "help"} {
+		t.Run(arg, func(t *testing.T) {
+			cmd := exec.Command(bin, arg)
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("%s: %v\n%s", arg, err, out)
+			}
+			if !strings.Contains(string(out), "Usage:") {
+				t.Errorf("expected usage output, got: %s", out)
+			}
+		})
+	}
+}
+
+func TestCLIUnknownCommand(t *testing.T) {
+	bin := buildBinary(t)
+	dir := t.TempDir()
+	overridePath := filepath.Join(dir, "overrides")
+	configPath := writeTestConfig(t, dir, overridePath)
+
+	cmd := exec.Command(bin, "--config", configPath, "bogus")
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatal("expected non-zero exit for unknown command")
+	}
+	if !strings.Contains(string(out), "unknown command: bogus") {
+		t.Errorf("expected unknown command message, got: %s", out)
+	}
+}
+
+func TestCLICurrentEmpty(t *testing.T) {
+	bin := buildBinary(t)
+	dir := t.TempDir()
+	overridePath := filepath.Join(dir, "overrides")
+	configPath := writeTestConfig(t, dir, overridePath)
+
+	cmd := exec.Command(bin, "--config", configPath, "current")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("current: %v\n%s", err, out)
+	}
+	if !strings.Contains(string(out), "No overrides currently set.") {
+		t.Errorf("expected 'No overrides' message, got: %s", out)
+	}
+}
+
+func TestCLICurrentSorted(t *testing.T) {
+	bin := buildBinary(t)
+	dir := t.TempDir()
+	overridePath := filepath.Join(dir, "overrides")
+	configPath := writeTestConfig(t, dir, overridePath)
+
+	// Write an override file with multiple keys
+	content := "# Managed by ghostty-switch\ntheme = Nord\nfont-family = JetBrains Mono\nfont-size = 14\n"
+	if err := os.WriteFile(overridePath, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := exec.Command(bin, "--config", configPath, "current")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("current: %v\n%s", err, out)
+	}
+
+	// Output should be sorted alphabetically by key
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("expected 3 lines, got %d: %v", len(lines), lines)
+	}
+
+	expected := []string{
+		"font-family = JetBrains Mono",
+		"font-size = 14",
+		"theme = Nord",
+	}
+	for i, want := range expected {
+		if lines[i] != want {
+			t.Errorf("line %d = %q, want %q", i, lines[i], want)
+		}
+	}
+}
+
+func TestCLIProfileList(t *testing.T) {
+	bin := buildBinary(t)
+	dir := t.TempDir()
+	overridePath := filepath.Join(dir, "overrides")
+	configPath := writeTestConfig(t, dir, overridePath)
+
+	cmd := exec.Command(bin, "--config", configPath, "profile", "--list")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("profile --list: %v\n%s", err, out)
+	}
+
+	output := string(out)
+	if !strings.Contains(output, "dark") || !strings.Contains(output, "light") {
+		t.Errorf("expected profile names, got: %s", output)
+	}
+}
+
+func TestCLIProfileApply(t *testing.T) {
+	bin := buildBinary(t)
+	dir := t.TempDir()
+	overridePath := filepath.Join(dir, "overrides")
+	configPath := writeTestConfig(t, dir, overridePath)
+
+	cmd := exec.Command(bin, "--config", configPath, "profile", "dark")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("profile dark: %v\n%s", err, out)
+	}
+	if !strings.Contains(string(out), "Applied profile: dark") {
+		t.Errorf("expected applied message, got: %s", out)
+	}
+
+	// Verify override file was written
+	data, err := os.ReadFile(overridePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "theme = Nord") {
+		t.Errorf("override file missing theme, got: %s", data)
+	}
+}
+
+func TestCLIProfileUnknown(t *testing.T) {
+	bin := buildBinary(t)
+	dir := t.TempDir()
+	overridePath := filepath.Join(dir, "overrides")
+	configPath := writeTestConfig(t, dir, overridePath)
+
+	cmd := exec.Command(bin, "--config", configPath, "profile", "nonexistent")
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatal("expected non-zero exit for unknown profile")
+	}
+	if !strings.Contains(string(out), "unknown profile") {
+		t.Errorf("expected unknown profile error, got: %s", out)
+	}
+}

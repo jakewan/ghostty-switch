@@ -102,7 +102,9 @@ func TestReadSkipsCommentsAndBlanks(t *testing.T) {
 	path := filepath.Join(dir, "overrides")
 
 	content := "# comment\n\ntheme = Nord\n\n# another comment\nfont-size = 14\n"
-	os.WriteFile(path, []byte(content), 0o644)
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	got, err := Read(path)
 	if err != nil {

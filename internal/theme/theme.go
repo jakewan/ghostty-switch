@@ -84,7 +84,7 @@ func readCuratedThemes(path string) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("opening curated themes: %w", err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 
 	var themes []string
 	scanner := bufio.NewScanner(f)

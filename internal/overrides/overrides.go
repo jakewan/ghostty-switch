@@ -22,7 +22,7 @@ func Read(path string) (map[string]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("opening override file: %w", err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 
 	settings := make(map[string]string)
 	scanner := bufio.NewScanner(f)

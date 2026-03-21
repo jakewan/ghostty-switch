@@ -35,6 +35,6 @@ func List(profiles map[string]map[string]string, w io.Writer) {
 			summary += fmt.Sprintf("  font=%s", font)
 		}
 
-		fmt.Fprintln(w, summary)
+		_, _ = fmt.Fprintln(w, summary)
 	}
 }

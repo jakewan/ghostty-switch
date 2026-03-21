@@ -11,7 +11,9 @@ func TestBrowseCurated(t *testing.T) {
 	curatedPath := filepath.Join(dir, "themes-curated")
 
 	content := "# Cool tones\nNord\nTokyoNight\n\n# Warm\nGruvbox Dark\n"
-	os.WriteFile(curatedPath, []byte(content), 0o644)
+	if err := os.WriteFile(curatedPath, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	mockFzf := func(items []string, prompt string) (string, error) {
 		if len(items) != 3 {
@@ -63,7 +65,9 @@ func TestBrowseAllUsesAllPrompt(t *testing.T) {
 func TestBrowseCancelledReturnsEmpty(t *testing.T) {
 	dir := t.TempDir()
 	curatedPath := filepath.Join(dir, "themes-curated")
-	os.WriteFile(curatedPath, []byte("Nord\n"), 0o644)
+	if err := os.WriteFile(curatedPath, []byte("Nord\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	mockFzf := func(_ []string, _ string) (string, error) {
 		return "", nil
@@ -101,7 +105,9 @@ func TestReadCuratedThemes(t *testing.T) {
 	path := filepath.Join(dir, "themes")
 
 	content := "# Comment\n\nNord\nTokyoNight\n# Another\nGruvbox Dark\n\n"
-	os.WriteFile(path, []byte(content), 0o644)
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	themes, err := readCuratedThemes(path)
 	if err != nil {
