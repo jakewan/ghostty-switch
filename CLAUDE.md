@@ -38,7 +38,7 @@ ghostty-switch current              # Show current override file contents
 
 ### BDD-Style/Outside-In TDD (REQUIRED)
 
-Follow the same methodology as cursor-settings-manager. Tests drive production code design.
+Write failing tests before production code. Start with behavior specs that capture user-facing value, then drive implementation from outside-in. For CLI changes, write integration tests (build binary, invoke via `exec.Command`, assert on output and exit code) that define the expected behavior first, then make them pass with the minimal implementation.
 
 ### Testing Conventions
 
