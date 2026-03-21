@@ -7,6 +7,7 @@ import (
 	"os"
 	"slices"
 	"sort"
+	"strings"
 
 	"github.com/jakewan/ghostty-switch/internal/config"
 	"github.com/jakewan/ghostty-switch/internal/font"
@@ -15,6 +16,13 @@ import (
 	"github.com/jakewan/ghostty-switch/internal/profile"
 	"github.com/jakewan/ghostty-switch/internal/theme"
 )
+
+var knownSubcommands = map[string]bool{
+	"profile": true,
+	"theme":   true,
+	"font":    true,
+	"current": true,
+}
 
 const usage = `Usage: ghostty-switch <command> [options]
 
@@ -43,6 +51,13 @@ func main() {
 		os.Exit(1)
 	}
 
+	// Detect when --config swallows a subcommand name as its value
+	if *configFlag != "" && knownSubcommands[*configFlag] {
+		fmt.Fprintf(os.Stderr, "error: --config value %q looks like a subcommand — did you forget the config path?\n", *configFlag)
+		fmt.Fprintf(os.Stderr, "  try: ghostty-switch --config <path> %s ...\n\n", *configFlag)
+		os.Exit(1)
+	}
+
 	remaining := globalFlags.Args()
 	if len(remaining) < 1 {
 		fmt.Fprint(os.Stderr, usage)
@@ -51,6 +66,9 @@ func main() {
 
 	subcmd := remaining[0]
 	subcmdArgs := remaining[1:]
+
+	// Detect global flags misplaced after the subcommand
+	checkForMisplacedGlobalFlags(subcmd, subcmdArgs)
 
 	// Handle help before loading config
 	switch subcmd {
@@ -78,6 +96,25 @@ func main() {
 		fmt.Fprintf(os.Stderr, "unknown command: %s\n\n", subcmd)
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(1)
+	}
+}
+
+func checkForMisplacedGlobalFlags(subcmd string, args []string) {
+	globalFlags := []string{"--config"}
+	for _, arg := range args {
+		for _, gf := range globalFlags {
+			if arg == gf {
+				fmt.Fprintf(os.Stderr, "error: %s is a global flag and must appear before the %q subcommand\n", arg, subcmd)
+				fmt.Fprintf(os.Stderr, "  try: ghostty-switch %s <value> %s ...\n\n", arg, subcmd)
+				os.Exit(1)
+			}
+		}
+		// Stop scanning at the first non-flag argument to avoid false
+		// positives from subcommand positional args (e.g. a profile
+		// named "--config" is unlikely but theoretically possible).
+		if !strings.HasPrefix(arg, "-") {
+			break
+		}
 	}
 }
 

@@ -193,15 +193,65 @@ func TestCLIConfigFlagWithoutValue(t *testing.T) {
 
 func TestCLIConfigFlagSwallowsSubcommand(t *testing.T) {
 	bin := buildBinary(t)
-	// Regression: when "theme" (a valid subcommand name) follows --config,
-	// it is consumed as the config value, leaving no subcommand — expect usage error.
+	// When "theme" (a valid subcommand name) follows --config, it is consumed
+	// as the config value. The CLI should detect this and emit an actionable error.
 	cmd := exec.Command(bin, "--config", "theme")
 	out, err := cmd.CombinedOutput()
 	if err == nil {
-		t.Fatal("expected non-zero exit when --config is given a value but no subcommand is provided")
+		t.Fatal("expected non-zero exit when --config swallows a subcommand name")
 	}
-	if !strings.Contains(string(out), "Usage:") {
-		t.Errorf("expected usage output, got: %s", out)
+	output := string(out)
+	if !strings.Contains(output, "looks like a subcommand") {
+		t.Errorf("expected subcommand-swallowed warning, got: %s", output)
+	}
+}
+
+func TestCLIConfigSwallowsSubcommandWithTrailing(t *testing.T) {
+	bin := buildBinary(t)
+	// ghostty-switch --config theme current: --config eats "theme",
+	// dispatches "current" with a bad config path. Should detect the
+	// swallowed subcommand name before reaching config load.
+	cmd := exec.Command(bin, "--config", "theme", "current")
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatal("expected non-zero exit when --config swallows a subcommand name")
+	}
+	output := string(out)
+	if !strings.Contains(output, "looks like a subcommand") {
+		t.Errorf("expected subcommand-swallowed warning, got: %s", output)
+	}
+}
+
+func TestCLIConfigSwallowsSubcommandAllNames(t *testing.T) {
+	bin := buildBinary(t)
+	for _, name := range []string{"profile", "font", "current"} {
+		t.Run(name, func(t *testing.T) {
+			cmd := exec.Command(bin, "--config", name)
+			out, err := cmd.CombinedOutput()
+			if err == nil {
+				t.Fatalf("expected non-zero exit when --config swallows %q", name)
+			}
+			output := string(out)
+			if !strings.Contains(output, "looks like a subcommand") {
+				t.Errorf("expected subcommand-swallowed warning, got: %s", output)
+			}
+		})
+	}
+}
+
+func TestCLIGlobalFlagAfterSubcommand(t *testing.T) {
+	bin := buildBinary(t)
+	// ghostty-switch profile --config path: globalFlags.Parse stops at "profile"
+	// (non-flag arg), so --config lands in subcmdArgs. Should detect the
+	// misplaced global flag and suggest correct placement.
+	cmd := exec.Command(bin, "profile", "--config", "path")
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatal("expected non-zero exit when global flag appears after subcommand")
+	}
+	output := string(out)
+	if !strings.Contains(output, "must appear before") {
+		t.Errorf("expected misplaced-flag warning, got: %s", output)
 	}
 }
 
