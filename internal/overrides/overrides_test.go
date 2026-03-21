@@ -1,0 +1,141 @@
+package overrides
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestReadNonexistent(t *testing.T) {
+	settings, err := Read("/nonexistent/path")
+	if err != nil {
+		t.Fatalf("expected no error for missing file, got: %v", err)
+	}
+	if len(settings) != 0 {
+		t.Errorf("expected empty map, got %d entries", len(settings))
+	}
+}
+
+func TestReadWriteRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "overrides")
+
+	original := map[string]string{
+		"theme":       "Nord",
+		"font-family": "Mono",
+		"font-size":   "14",
+	}
+
+	if err := Write(path, original); err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+
+	got, err := Read(path)
+	if err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+
+	for k, v := range original {
+		if got[k] != v {
+			t.Errorf("key %q = %q, want %q", k, got[k], v)
+		}
+	}
+}
+
+func TestWriteCreatesParentDirs(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "nested", "dir", "overrides")
+
+	if err := Write(path, map[string]string{"theme": "Nord"}); err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("file not created: %v", err)
+	}
+}
+
+func TestWriteIncludesHeader(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "overrides")
+
+	if err := Write(path, map[string]string{"theme": "Nord"}); err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+
+	data, _ := os.ReadFile(path)
+	if !strings.HasPrefix(string(data), header) {
+		t.Error("written file does not start with header comment")
+	}
+}
+
+func TestWriteSortsKeys(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "overrides")
+
+	settings := map[string]string{
+		"theme":            "Nord",
+		"font-size":        "14",
+		"font-family":      "Mono",
+		"background-opacity": "0.9",
+	}
+
+	if err := Write(path, settings); err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+
+	data, _ := os.ReadFile(path)
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+
+	// Skip header line
+	settingLines := lines[1:]
+	for i := 1; i < len(settingLines); i++ {
+		if settingLines[i] < settingLines[i-1] {
+			t.Errorf("keys not sorted: %q before %q", settingLines[i-1], settingLines[i])
+		}
+	}
+}
+
+func TestReadSkipsCommentsAndBlanks(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "overrides")
+
+	content := "# comment\n\ntheme = Nord\n\n# another comment\nfont-size = 14\n"
+	os.WriteFile(path, []byte(content), 0o644)
+
+	got, err := Read(path)
+	if err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+
+	if len(got) != 2 {
+		t.Errorf("expected 2 entries, got %d", len(got))
+	}
+	if got["theme"] != "Nord" {
+		t.Errorf("theme = %q, want \"Nord\"", got["theme"])
+	}
+}
+
+func TestMerge(t *testing.T) {
+	existing := map[string]string{
+		"theme":     "Nord",
+		"font-size": "14",
+	}
+	updates := map[string]string{
+		"theme":       "Zen",
+		"font-family": "Mono",
+	}
+
+	merged := Merge(existing, updates)
+
+	if merged["theme"] != "Zen" {
+		t.Errorf("theme = %q, want \"Zen\"", merged["theme"])
+	}
+	if merged["font-size"] != "14" {
+		t.Errorf("font-size = %q, want \"14\"", merged["font-size"])
+	}
+	if merged["font-family"] != "Mono" {
+		t.Errorf("font-family = %q, want \"Mono\"", merged["font-family"])
+	}
+}
