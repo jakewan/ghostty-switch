@@ -70,6 +70,33 @@ fonts:
 			wantErr: `font "Test" has invalid size 0`,
 		},
 		{
+			name:    "whitespace-only override-file",
+			yaml:    "override-file: \"  \"\n",
+			wantErr: "override-file is required",
+		},
+		{
+			name: "whitespace-only font name",
+			yaml: `
+override-file: /tmp/overrides
+fonts:
+  - name: "  "
+    family: "Mono"
+    size: 14
+`,
+			wantErr: "font entry missing name",
+		},
+		{
+			name: "whitespace-only font family",
+			yaml: `
+override-file: /tmp/overrides
+fonts:
+  - name: "Test"
+    family: "  "
+    size: 14
+`,
+			wantErr: `font "Test" missing family`,
+		},
+		{
 			name: "duplicate font name",
 			yaml: `
 override-file: /tmp/overrides

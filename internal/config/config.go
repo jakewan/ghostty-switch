@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -35,6 +36,8 @@ func Load(path string) (*Config, error) {
 		return nil, fmt.Errorf("parsing config: %w", err)
 	}
 
+	cfg.normalize()
+
 	if err := cfg.validate(); err != nil {
 		return nil, fmt.Errorf("validating config: %w", err)
 	}
@@ -53,6 +56,17 @@ func DefaultConfigPath() (string, error) {
 	}
 
 	return filepath.Join(configDir, "ghostty-switch", "config.yml"), nil
+}
+
+// normalize trims whitespace from string fields so validation can rely on
+// simple empty-string checks.
+func (c *Config) normalize() {
+	c.OverrideFile = strings.TrimSpace(c.OverrideFile)
+	c.CuratedThemes = strings.TrimSpace(c.CuratedThemes)
+	for i := range c.Fonts {
+		c.Fonts[i].Name = strings.TrimSpace(c.Fonts[i].Name)
+		c.Fonts[i].Family = strings.TrimSpace(c.Fonts[i].Family)
+	}
 }
 
 func (c *Config) validate() error {
