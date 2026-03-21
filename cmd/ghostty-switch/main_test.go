@@ -224,7 +224,7 @@ func TestCLIConfigSwallowsSubcommandWithTrailing(t *testing.T) {
 
 func TestCLIConfigSwallowsSubcommandAllNames(t *testing.T) {
 	bin := buildBinary(t)
-	for _, name := range []string{"profile", "font", "current"} {
+	for _, name := range []string{"theme", "profile", "font", "current"} {
 		t.Run(name, func(t *testing.T) {
 			cmd := exec.Command(bin, "--config", name)
 			out, err := cmd.CombinedOutput()
@@ -241,17 +241,48 @@ func TestCLIConfigSwallowsSubcommandAllNames(t *testing.T) {
 
 func TestCLIGlobalFlagAfterSubcommand(t *testing.T) {
 	bin := buildBinary(t)
-	// ghostty-switch profile --config path: globalFlags.Parse stops at "profile"
-	// (non-flag arg), so --config lands in subcmdArgs. Should detect the
-	// misplaced global flag and suggest correct placement.
-	cmd := exec.Command(bin, "profile", "--config", "path")
+
+	tests := []struct {
+		name string
+		args []string
+	}{
+		{"double-dash", []string{"profile", "--config", "path"}},
+		{"single-dash", []string{"profile", "-config", "path"}},
+		{"double-dash-equals", []string{"profile", "--config=path"}},
+		{"single-dash-equals", []string{"profile", "-config=path"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cmd := exec.Command(bin, tt.args...)
+			out, err := cmd.CombinedOutput()
+			if err == nil {
+				t.Fatal("expected non-zero exit when global flag appears after subcommand")
+			}
+			output := string(out)
+			if !strings.Contains(output, "must appear before") {
+				t.Errorf("expected misplaced-flag warning, got: %s", output)
+			}
+		})
+	}
+}
+
+func TestCLIUnknownCommandNotMaskedByFlagCheck(t *testing.T) {
+	bin := buildBinary(t)
+	dir := t.TempDir()
+	overridePath := filepath.Join(dir, "overrides")
+	configPath := writeTestConfig(t, dir, overridePath)
+
+	// "bogus --config path" should report "unknown command: bogus",
+	// not a misplaced-flag error.
+	cmd := exec.Command(bin, "--config", configPath, "bogus", "--config", "other")
 	out, err := cmd.CombinedOutput()
 	if err == nil {
-		t.Fatal("expected non-zero exit when global flag appears after subcommand")
+		t.Fatal("expected non-zero exit for unknown command")
 	}
 	output := string(out)
-	if !strings.Contains(output, "must appear before") {
-		t.Errorf("expected misplaced-flag warning, got: %s", output)
+	if !strings.Contains(output, "unknown command: bogus") {
+		t.Errorf("expected unknown command message, got: %s", output)
 	}
 }
 

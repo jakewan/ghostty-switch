@@ -67,14 +67,17 @@ func main() {
 	subcmd := remaining[0]
 	subcmdArgs := remaining[1:]
 
-	// Detect global flags misplaced after the subcommand
-	checkForMisplacedGlobalFlags(subcmd, subcmdArgs)
-
 	// Handle help before loading config
 	switch subcmd {
 	case "-h", "--help", "help":
 		fmt.Print(usage)
 		return
+	}
+
+	// Only check for misplaced global flags on recognized subcommands,
+	// so unknown commands still get the "unknown command" error.
+	if knownSubcommands[subcmd] {
+		checkForMisplacedGlobalFlags(subcmd, subcmdArgs)
 	}
 
 	cfg, err := loadConfig(*configFlag)
@@ -100,18 +103,17 @@ func main() {
 }
 
 func checkForMisplacedGlobalFlags(subcmd string, args []string) {
-	globalFlags := []string{"--config"}
+	globalFlagNames := []string{"--config", "-config"}
 	for _, arg := range args {
-		for _, gf := range globalFlags {
-			if arg == gf {
-				fmt.Fprintf(os.Stderr, "error: %s is a global flag and must appear before the %q subcommand\n", arg, subcmd)
-				fmt.Fprintf(os.Stderr, "  try: ghostty-switch %s <value> %s ...\n\n", arg, subcmd)
+		for _, gf := range globalFlagNames {
+			if arg == gf || strings.HasPrefix(arg, gf+"=") {
+				fmt.Fprintf(os.Stderr, "error: %s is a global flag and must appear before the %q subcommand\n", gf, subcmd)
+				fmt.Fprintf(os.Stderr, "  try: ghostty-switch %s <value> %s ...\n\n", gf, subcmd)
 				os.Exit(1)
 			}
 		}
 		// Stop scanning at the first non-flag argument to avoid false
-		// positives from subcommand positional args (e.g. a profile
-		// named "--config" is unlikely but theoretically possible).
+		// positives from subcommand positional args.
 		if !strings.HasPrefix(arg, "-") {
 			break
 		}
