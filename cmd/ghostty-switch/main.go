@@ -23,7 +23,7 @@ var subcommands = map[string]subcommandHandler{
 	"profile": runProfile,
 	"theme":   runTheme,
 	"font":    runFont,
-	"current": func(cfg *config.Config, _ []string) { runCurrent(cfg) },
+	"current": runCurrent,
 }
 
 const usage = `Usage: ghostty-switch <command> [options]
@@ -54,7 +54,7 @@ func main() {
 	}
 
 	// Detect when --config swallows a subcommand name as its value
-	if *configFlag != "" && subcommands[*configFlag] != nil {
+	if _, ok := subcommands[*configFlag]; *configFlag != "" && ok {
 		fmt.Fprintf(os.Stderr, "error: --config value %q looks like a subcommand — did you forget the config path?\n", *configFlag)
 		fmt.Fprintf(os.Stderr, "  try: ghostty-switch --config <path> %s ...\n\n", *configFlag)
 		os.Exit(1)
@@ -78,7 +78,7 @@ func main() {
 
 	// Only check for misplaced global flags on recognized subcommands,
 	// so unknown commands still get the "unknown command" error.
-	if subcommands[subcmd] != nil {
+	if _, ok := subcommands[subcmd]; ok {
 		checkForMisplacedGlobalFlags(subcmd, subcmdArgs)
 	}
 
@@ -239,7 +239,7 @@ func runFont(cfg *config.Config, _ []string) {
 	fmt.Println("Reload Ghostty with Ctrl+Shift+, to apply.")
 }
 
-func runCurrent(cfg *config.Config) {
+func runCurrent(cfg *config.Config, _ []string) {
 	settings, err := overrides.Read(cfg.OverrideFile)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
