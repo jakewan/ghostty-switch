@@ -7,6 +7,7 @@ import (
 	"os"
 	"slices"
 	"sort"
+	"strings"
 
 	"github.com/jakewan/ghostty-switch/internal/config"
 	"github.com/jakewan/ghostty-switch/internal/font"
@@ -15,6 +16,13 @@ import (
 	"github.com/jakewan/ghostty-switch/internal/profile"
 	"github.com/jakewan/ghostty-switch/internal/theme"
 )
+
+var knownSubcommands = map[string]bool{
+	"profile": true,
+	"theme":   true,
+	"font":    true,
+	"current": true,
+}
 
 const usage = `Usage: ghostty-switch <command> [options]
 
@@ -43,6 +51,13 @@ func main() {
 		os.Exit(1)
 	}
 
+	// Detect when --config swallows a subcommand name as its value
+	if *configFlag != "" && knownSubcommands[*configFlag] {
+		fmt.Fprintf(os.Stderr, "error: --config value %q looks like a subcommand — did you forget the config path?\n", *configFlag)
+		fmt.Fprintf(os.Stderr, "  try: ghostty-switch --config <path> %s ...\n\n", *configFlag)
+		os.Exit(1)
+	}
+
 	remaining := globalFlags.Args()
 	if len(remaining) < 1 {
 		fmt.Fprint(os.Stderr, usage)
@@ -57,6 +72,12 @@ func main() {
 	case "-h", "--help", "help":
 		fmt.Print(usage)
 		return
+	}
+
+	// Only check for misplaced global flags on recognized subcommands,
+	// so unknown commands still get the "unknown command" error.
+	if knownSubcommands[subcmd] {
+		checkForMisplacedGlobalFlags(subcmd, subcmdArgs)
 	}
 
 	cfg, err := loadConfig(*configFlag)
@@ -78,6 +99,24 @@ func main() {
 		fmt.Fprintf(os.Stderr, "unknown command: %s\n\n", subcmd)
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(1)
+	}
+}
+
+func checkForMisplacedGlobalFlags(subcmd string, args []string) {
+	globalFlagNames := []string{"--config", "-config"}
+	for _, arg := range args {
+		for _, gf := range globalFlagNames {
+			if arg == gf || strings.HasPrefix(arg, gf+"=") {
+				fmt.Fprintf(os.Stderr, "error: %s is a global flag and must appear before the %q subcommand\n", gf, subcmd)
+				fmt.Fprintf(os.Stderr, "  try: ghostty-switch %s <value> %s ...\n\n", gf, subcmd)
+				os.Exit(1)
+			}
+		}
+		// Stop scanning at the first non-flag argument to avoid false
+		// positives from subcommand positional args.
+		if !strings.HasPrefix(arg, "-") {
+			break
+		}
 	}
 }
 
