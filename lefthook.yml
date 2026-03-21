@@ -1,0 +1,28 @@
+# Lefthook configuration for ghostty-switch
+# See https://github.com/evilmartians/lefthook
+
+# Pre-commit (Fast) - Formatting auto-fix, < 2s target
+pre-commit:
+  commands:
+    go-imports:
+      glob: '**/*.go'
+      run: goimports -w {staged_files}
+      stage_fixed: true
+      skip: merge
+
+# Pre-push - Lint, test, build
+pre-push:
+  parallel: true
+  commands:
+    lint:
+      glob: '**/*.go'
+      run: golangci-lint run ./...
+      skip: merge
+    test:
+      glob: '**/*.go'
+      run: go test ./...
+      skip: merge
+    build:
+      glob: '**/*.go'
+      run: go build ./...
+      skip: merge
