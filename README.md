@@ -43,12 +43,12 @@ ghostty-switch current              # Show current override file contents
 ### Global flags
 
 ```
---config <path>    Path to config file (default: ~/.config/ghostty-switch/config.yml)
+--config <path>    Path to config file (default: $XDG_CONFIG_HOME/ghostty-switch/config.yml)
 ```
 
 ## Configuration
 
-ghostty-switch reads a YAML config file at `~/.config/ghostty-switch/config.yml` (respects `XDG_CONFIG_HOME`).
+ghostty-switch reads a YAML config file at `$XDG_CONFIG_HOME/ghostty-switch/config.yml` (typically `~/.config/ghostty-switch/config.yml` on Linux).
 
 ```yaml
 # Required: path to the Ghostty override file
