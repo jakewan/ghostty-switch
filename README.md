@@ -1,3 +1,106 @@
 # ghostty-switch
 
-Interactive switcher for Ghostty terminal settings — themes, fonts, and named profiles.
+Interactive CLI for switching [Ghostty](https://ghostty.org) terminal settings — themes, fonts, and named profiles — without manually editing config files.
+
+ghostty-switch writes your selections to an override file that Ghostty hot-reloads, so changes take effect instantly.
+
+## Features
+
+- **Theme switching** — browse and preview themes interactively via fzf, with optional curated shortlist
+- **Font switching** — pick from pre-configured font combos (family + size)
+- **Profile switching** — apply named profiles that set any combination of Ghostty settings
+- **Current settings** — display the active override file contents
+
+## Requirements
+
+- [Ghostty](https://ghostty.org) terminal
+- [fzf](https://github.com/junegunn/fzf) for interactive selection
+- Go 1.25+ (to build from source)
+
+## Installation
+
+### From source
+
+```bash
+git clone https://github.com/jakewan/ghostty-switch.git
+cd ghostty-switch
+just build    # builds to bin/ghostty-switch
+just install  # installs to ~/.local/bin
+```
+
+Tool versions are managed by [mise](https://mise.jdx.dev/) — run `mise install` to set up Go and other dev tools.
+
+## Usage
+
+```
+ghostty-switch theme [--all]        # Interactive theme picker (curated list or all)
+ghostty-switch font                 # Interactive font picker
+ghostty-switch profile <name>       # Apply a named profile
+ghostty-switch profile --list       # List available profiles
+ghostty-switch current              # Show current override file contents
+```
+
+### Global flags
+
+```
+--config <path>    Path to config file (default: $XDG_CONFIG_HOME/ghostty-switch/config.yml)
+```
+
+## Configuration
+
+ghostty-switch reads a YAML config file at `$XDG_CONFIG_HOME/ghostty-switch/config.yml` (typically `~/.config/ghostty-switch/config.yml` on Linux).
+
+```yaml
+# Required: path to the Ghostty override file
+override-file: ~/.config/ghostty/override
+
+# Optional: curated theme list (file path or inline list)
+curated-themes:
+  - Catppuccin Mocha
+  - Gruvbox Dark
+  - Tokyo Night
+
+# Optional: font combos for interactive selection
+fonts:
+  - name: Default
+    family: JetBrains Mono
+    size: 14
+  - name: Presentation
+    family: JetBrains Mono
+    size: 20
+
+# Optional: named profiles (any Ghostty config keys)
+profiles:
+  coding:
+    theme: Catppuccin Mocha
+    font-family: JetBrains Mono
+    font-size: "14"
+  presentation:
+    theme: Gruvbox Light
+    font-family: JetBrains Mono
+    font-size: "20"
+```
+
+## How it works
+
+Each subcommand writes selected settings to the override file specified in your config. Ghostty watches this file and hot-reloads on changes, so every write replaces the entire file to prevent stale settings from accumulating.
+
+## Development
+
+```bash
+just build      # Build binary to bin/
+just test       # Run all tests
+just lint       # Run golangci-lint
+```
+
+Git hooks are managed by [Lefthook](https://github.com/evilmartians/lefthook) — run `lefthook install` after cloning.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development guidelines.
+
+## Built with Claude Code
+
+This project is built and maintained with the help of [Claude Code](https://claude.ai/code), Anthropic's AI coding assistant.
+
+## License
+
+[MIT](LICENSE)
