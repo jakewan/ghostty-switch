@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bufio"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -16,10 +17,74 @@ type Font struct {
 	Size   int    `yaml:"size"`
 }
 
+// CuratedThemes supports two YAML forms: a scalar string (file path to a
+// curated themes file) or a sequence (inline list of theme names).
+type CuratedThemes struct {
+	Path   string   // populated when YAML value is a scalar string
+	Themes []string // populated when YAML value is a sequence
+}
+
+// UnmarshalYAML handles both scalar (file path) and sequence (inline list)
+// forms of the curated-themes config field.
+func (ct *CuratedThemes) UnmarshalYAML(value *yaml.Node) error {
+	switch value.Kind {
+	case yaml.ScalarNode:
+		ct.Path = value.Value
+		return nil
+	case yaml.SequenceNode:
+		return value.Decode(&ct.Themes)
+	default:
+		return fmt.Errorf("curated-themes must be a file path (string) or a list of theme names")
+	}
+}
+
+// Resolve returns the list of curated theme names. When Path is set, it reads
+// from the file (skipping comments and blank lines). When Themes is set, it
+// returns the inline list directly. Returns nil when neither is configured.
+func (ct *CuratedThemes) Resolve() ([]string, error) {
+	if len(ct.Themes) > 0 {
+		return ct.Themes, nil
+	}
+	if ct.Path != "" {
+		return readCuratedFile(ct.Path)
+	}
+	return nil, nil
+}
+
+// IsSet reports whether curated themes are configured in either form.
+func (ct *CuratedThemes) IsSet() bool {
+	return ct.Path != "" || len(ct.Themes) > 0
+}
+
+func readCuratedFile(path string) ([]string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, fmt.Errorf("opening curated themes: %w", err)
+	}
+	defer func() { _ = f.Close() }()
+
+	var themes []string
+	scanner := bufio.NewScanner(f)
+
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		themes = append(themes, line)
+	}
+
+	if err := scanner.Err(); err != nil {
+		return nil, fmt.Errorf("reading curated themes: %w", err)
+	}
+
+	return themes, nil
+}
+
 // Config represents the ghostty-switch YAML configuration.
 type Config struct {
 	OverrideFile  string                       `yaml:"override-file"`
-	CuratedThemes string                       `yaml:"curated-themes"`
+	CuratedThemes CuratedThemes                `yaml:"curated-themes"`
 	Fonts         []Font                       `yaml:"fonts"`
 	Profiles      map[string]map[string]string `yaml:"profiles"`
 }
@@ -62,7 +127,17 @@ func DefaultConfigPath() (string, error) {
 // simple empty-string checks.
 func (c *Config) normalize() {
 	c.OverrideFile = strings.TrimSpace(c.OverrideFile)
-	c.CuratedThemes = strings.TrimSpace(c.CuratedThemes)
+	c.CuratedThemes.Path = strings.TrimSpace(c.CuratedThemes.Path)
+	if len(c.CuratedThemes.Themes) > 0 {
+		filtered := c.CuratedThemes.Themes[:0]
+		for _, t := range c.CuratedThemes.Themes {
+			t = strings.TrimSpace(t)
+			if t != "" {
+				filtered = append(filtered, t)
+			}
+		}
+		c.CuratedThemes.Themes = filtered
+	}
 	for i := range c.Fonts {
 		c.Fonts[i].Name = strings.TrimSpace(c.Fonts[i].Name)
 		c.Fonts[i].Family = strings.TrimSpace(c.Fonts[i].Family)
@@ -102,7 +177,7 @@ func (c *Config) expandPaths() {
 	}
 
 	c.OverrideFile = expandTilde(c.OverrideFile, home)
-	c.CuratedThemes = expandTilde(c.CuratedThemes, home)
+	c.CuratedThemes.Path = expandTilde(c.CuratedThemes.Path, home)
 }
 
 func expandTilde(path, home string) string {
