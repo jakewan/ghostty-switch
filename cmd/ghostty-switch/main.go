@@ -172,9 +172,19 @@ func runTheme(cfg *config.Config, args []string) {
 	allFlag := fs.Bool("all", false, "browse all Ghostty themes")
 	_ = fs.Parse(args)
 
+	var themes []string
+	if !*allFlag {
+		var err error
+		themes, err = cfg.CuratedThemes.Resolve()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "error: %v\n", err)
+			os.Exit(1)
+		}
+	}
+
 	selected, err := theme.Browse(theme.Options{
-		CuratedPath: cfg.CuratedThemes,
-		All:         *allFlag,
+		CuratedThemes: themes,
+		All:           *allFlag,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)

@@ -1,9 +1,7 @@
 package theme
 
 import (
-	"bufio"
 	"fmt"
-	"os"
 	"os/exec"
 	"strings"
 
@@ -12,8 +10,8 @@ import (
 
 // Options configures theme browsing behavior.
 type Options struct {
-	// CuratedPath is the path to the curated themes file.
-	CuratedPath string
+	// CuratedThemes is the resolved list of curated theme names.
+	CuratedThemes []string
 	// All selects from all Ghostty themes instead of the curated list.
 	All bool
 	// FzfRun allows injecting a mock fzf function for testing.
@@ -37,13 +35,10 @@ func Browse(opts Options) (string, error) {
 			return "", err
 		}
 	} else {
-		if opts.CuratedPath == "" {
-			return "", fmt.Errorf("curated-themes path not configured (set curated-themes in config or use --all)")
+		if len(opts.CuratedThemes) == 0 {
+			return "", fmt.Errorf("curated-themes not configured (set curated-themes in config or use --all)")
 		}
-		items, err = readCuratedThemes(opts.CuratedPath)
-		if err != nil {
-			return "", err
-		}
+		items = opts.CuratedThemes
 	}
 
 	if len(items) == 0 {
@@ -80,29 +75,3 @@ func listAllThemes() ([]string, error) {
 	return themes, nil
 }
 
-// readCuratedThemes reads theme names from the curated file, skipping
-// comments and blank lines.
-func readCuratedThemes(path string) ([]string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, fmt.Errorf("opening curated themes: %w", err)
-	}
-	defer func() { _ = f.Close() }()
-
-	var themes []string
-	scanner := bufio.NewScanner(f)
-
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		themes = append(themes, line)
-	}
-
-	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("reading curated themes: %w", err)
-	}
-
-	return themes, nil
-}
