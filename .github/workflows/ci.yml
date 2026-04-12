@@ -22,7 +22,7 @@ jobs:
           go-version-file: go.mod
 
       - name: Set up just
-        uses: extractions/setup-just@v3
+        uses: extractions/setup-just@v4
 
       - name: Build
         run: just build
