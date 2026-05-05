@@ -12,6 +12,19 @@ import (
 
 const header = "# Managed by ghostty-switch — do not edit manually"
 
+// listValuedKeys are Ghostty config directives that accumulate across
+// occurrences (each line appends to a list) rather than scalar last-write-wins.
+// Each is preceded in the override file by a clearing line ("key =") so the
+// override replaces — rather than appends to — values from the main config
+// that loaded earlier. See issue #20.
+var listValuedKeys = map[string]struct{}{
+	"font-family":             {},
+	"font-family-bold":        {},
+	"font-family-italic":      {},
+	"font-family-bold-italic": {},
+	"keybind":                 {},
+}
+
 // Read parses the override file into a key-value map. Returns an empty map
 // if the file does not exist.
 func Read(path string) (map[string]string, error) {
@@ -59,6 +72,9 @@ func Write(path string, settings map[string]string) error {
 
 	keys := sortedKeys(settings)
 	for _, k := range keys {
+		if _, isList := listValuedKeys[k]; isList {
+			fmt.Fprintf(&b, "%s =\n", k)
+		}
 		fmt.Fprintf(&b, "%s = %s\n", k, settings[k])
 	}
 

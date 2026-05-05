@@ -179,6 +179,32 @@ func TestCLIProfileApply(t *testing.T) {
 	}
 }
 
+func TestCLIProfileApplyClearsListValuedKeys(t *testing.T) {
+	bin := buildBinary(t)
+	dir := t.TempDir()
+	overridePath := filepath.Join(dir, "overrides")
+	configPath := writeTestConfig(t, dir, overridePath)
+
+	cmd := exec.Command(bin, "--config", configPath, "profile", "dark")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("profile dark: %v\n%s", err, out)
+	}
+
+	data, err := os.ReadFile(overridePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The dark profile sets font-family, which Ghostty treats as list-valued.
+	// The override file must emit a clearing line before the value line so the
+	// override replaces — rather than appends to — the main config's font-family.
+	wantPair := "font-family =\nfont-family = JetBrains Mono\n"
+	if !strings.Contains(string(data), wantPair) {
+		t.Errorf("override file missing clearing+value pair %q, got:\n%s", wantPair, data)
+	}
+}
+
 func TestCLIConfigFlagWithoutValue(t *testing.T) {
 	bin := buildBinary(t)
 	cmd := exec.Command(bin, "--config")

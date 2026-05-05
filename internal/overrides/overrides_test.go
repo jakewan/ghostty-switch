@@ -119,6 +119,96 @@ func TestReadSkipsCommentsAndBlanks(t *testing.T) {
 	}
 }
 
+func TestWriteEmitsClearingLineForListValuedKeys(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "overrides")
+
+	settings := map[string]string{
+		"font-family": "MartianMono Nerd Font",
+		"font-size":   "14",
+		"theme":       "Nord",
+	}
+
+	if err := Write(path, settings); err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+
+	data, _ := os.ReadFile(path)
+	content := string(data)
+
+	// Clearing line must precede the value line, consecutive, for list-valued keys.
+	wantPair := "font-family =\nfont-family = MartianMono Nerd Font\n"
+	if !strings.Contains(content, wantPair) {
+		t.Errorf("expected output to contain clearing+value pair %q, got:\n%s", wantPair, content)
+	}
+
+	// Scalar keys must not get a clearing line.
+	for _, scalar := range []string{"font-size", "theme"} {
+		bare := scalar + " =\n"
+		if strings.Contains(content, bare) {
+			t.Errorf("scalar key %q must not have a clearing line; got:\n%s", scalar, content)
+		}
+	}
+}
+
+func TestWriteEmitsClearingLineForEachListValuedKey(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "overrides")
+
+	settings := map[string]string{
+		"font-family":             "Mono",
+		"font-family-bold":        "Mono Bold",
+		"font-family-italic":      "Mono Italic",
+		"font-family-bold-italic": "Mono Bold Italic",
+		"keybind":                 "ctrl+a=copy_to_clipboard",
+	}
+
+	if err := Write(path, settings); err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+
+	content := func() string {
+		data, _ := os.ReadFile(path)
+		return string(data)
+	}()
+
+	for k, v := range settings {
+		want := k + " =\n" + k + " = " + v + "\n"
+		if !strings.Contains(content, want) {
+			t.Errorf("expected clearing+value pair for %q (%q), got:\n%s", k, want, content)
+		}
+	}
+}
+
+func TestReadWriteRoundTripPreservesListValuedKeys(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "overrides")
+
+	original := map[string]string{
+		"font-family": "MartianMono Nerd Font",
+		"keybind":     "ctrl+a=copy_to_clipboard",
+		"theme":       "Nord",
+	}
+
+	if err := Write(path, original); err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+
+	got, err := Read(path)
+	if err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+
+	if len(got) != len(original) {
+		t.Errorf("expected %d entries, got %d: %v", len(original), len(got), got)
+	}
+	for k, v := range original {
+		if got[k] != v {
+			t.Errorf("key %q = %q, want %q", k, got[k], v)
+		}
+	}
+}
+
 func TestMerge(t *testing.T) {
 	existing := map[string]string{
 		"theme":     "Nord",
