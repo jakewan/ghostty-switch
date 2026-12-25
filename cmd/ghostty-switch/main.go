@@ -36,7 +36,8 @@ Commands:
   current          Show current override file contents
 
 Options:
-  --config PATH    Path to config file (default: $XDG_CONFIG_HOME/ghostty-switch/config.yml)
+  --config PATH    Path to config file (default: $XDG_CONFIG_HOME/ghostty-switch/config.yml,
+                   or ~/.config/ghostty-switch/config.yml when that is unset or not absolute)
 `
 
 func main() {

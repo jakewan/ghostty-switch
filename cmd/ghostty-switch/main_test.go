@@ -327,3 +327,84 @@ func TestCLIProfileUnknown(t *testing.T) {
 		t.Errorf("expected unknown profile error, got: %s", out)
 	}
 }
+
+// TestCLIDefaultConfigPath runs the binary without --config and identifies the
+// file it read by the profile name it lists. Each case plants decoys in the
+// locations that must lose.
+func TestCLIDefaultConfigPath(t *testing.T) {
+	bin := buildBinary(t)
+
+	const (
+		homeConfig   = "home/.config"
+		xdgConfig    = "xdg"
+		appSupport   = "home/Library/Application Support"
+		relativeBase = "relative"
+	)
+
+	tests := []struct {
+		name string
+		// xdg returns the XDG_CONFIG_HOME entry for the environment; nil
+		// leaves the variable unset.
+		xdg func(root string) string
+		// files maps a base directory under the test root to the profile
+		// its config defines.
+		files map[string]string
+		want  string
+	}{
+		{
+			name:  "absolute XDG_CONFIG_HOME is used over ~/.config",
+			xdg:   func(root string) string { return filepath.Join(root, xdgConfig) },
+			files: map[string]string{xdgConfig: "from-xdg", homeConfig: "from-home", appSupport: "from-app-support"},
+			want:  "from-xdg",
+		},
+		{
+			name:  "unset XDG_CONFIG_HOME falls back to ~/.config",
+			files: map[string]string{homeConfig: "from-home", appSupport: "from-app-support"},
+			want:  "from-home",
+		},
+		{
+			name:  "empty XDG_CONFIG_HOME falls back to ~/.config",
+			xdg:   func(string) string { return "" },
+			files: map[string]string{homeConfig: "from-home", appSupport: "from-app-support"},
+			want:  "from-home",
+		},
+		{
+			name:  "relative XDG_CONFIG_HOME is ignored",
+			xdg:   func(string) string { return relativeBase },
+			files: map[string]string{relativeBase: "from-relative", homeConfig: "from-home", appSupport: "from-app-support"},
+			want:  "from-home",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			for base, profileName := range tt.files {
+				dir := filepath.Join(root, base, "ghostty-switch")
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				content := "override-file: " + filepath.Join(root, "overrides") + "\n" +
+					"profiles:\n  " + profileName + ":\n    theme: Nord\n"
+				if err := os.WriteFile(filepath.Join(dir, "config.yml"), []byte(content), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			cmd := exec.Command(bin, "profile", "--list")
+			cmd.Dir = root
+			cmd.Env = []string{"HOME=" + filepath.Join(root, "home")}
+			if tt.xdg != nil {
+				cmd.Env = append(cmd.Env, "XDG_CONFIG_HOME="+tt.xdg(root))
+			}
+
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("profile --list: %v\n%s", err, out)
+			}
+			if !strings.Contains(string(out), tt.want) {
+				t.Errorf("listed profiles = %q, want %q", out, tt.want)
+			}
+		})
+	}
+}

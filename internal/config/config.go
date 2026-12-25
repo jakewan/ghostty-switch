@@ -112,12 +112,22 @@ func Load(path string) (*Config, error) {
 	return &cfg, nil
 }
 
-// DefaultConfigPath returns the platform-appropriate default path for the
-// ghostty-switch YAML config file.
+// DefaultConfigPath returns the default path for the ghostty-switch YAML config
+// file: $XDG_CONFIG_HOME/ghostty-switch/config.yml, with ~/.config standing in
+// when the variable is unset, empty, or relative, following the XDG Base
+// Directory Specification.
+//
+// It avoids os.UserConfigDir, which on macOS ignores XDG_CONFIG_HOME and returns
+// ~/Library/Application Support. This is a terminal tool whose config is edited
+// by hand, so it uses the same location on every platform.
 func DefaultConfigPath() (string, error) {
-	configDir, err := os.UserConfigDir()
-	if err != nil {
-		return "", fmt.Errorf("unable to determine config directory: %w", err)
+	configDir := os.Getenv("XDG_CONFIG_HOME")
+	if !filepath.IsAbs(configDir) {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", fmt.Errorf("unable to determine config directory: %w", err)
+		}
+		configDir = filepath.Join(home, ".config")
 	}
 
 	return filepath.Join(configDir, "ghostty-switch", "config.yml"), nil
