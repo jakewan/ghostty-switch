@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -160,7 +161,7 @@ func runProfile(cfg *config.Config, args []string) {
 	}
 
 	fmt.Printf("Applied profile: %s\n", name)
-	fmt.Println("Reload Ghostty with Ctrl+Shift+, to apply.")
+	fmt.Println(reloadHint(runtime.GOOS))
 }
 
 func runTheme(cfg *config.Config, args []string) {
@@ -212,7 +213,7 @@ func runTheme(cfg *config.Config, args []string) {
 	}
 
 	fmt.Printf("Theme set to: %s\n", selected)
-	fmt.Println("Reload Ghostty with Ctrl+Shift+, to apply.")
+	fmt.Println(reloadHint(runtime.GOOS))
 }
 
 func runFont(cfg *config.Config, _ []string) {
@@ -247,7 +248,7 @@ func runFont(cfg *config.Config, _ []string) {
 	}
 
 	fmt.Printf("Font set to: %s %spt\n", result["font-family"], result["font-size"])
-	fmt.Println("Reload Ghostty with Ctrl+Shift+, to apply.")
+	fmt.Println(reloadHint(runtime.GOOS))
 }
 
 func runCurrent(cfg *config.Config, _ []string) {
@@ -268,4 +269,14 @@ func runCurrent(cfg *config.Config, _ []string) {
 	for _, k := range keys {
 		fmt.Printf("%s = %s\n", k, settings[k])
 	}
+}
+
+// reloadHint returns the instruction shown after a change is written, naming
+// Ghostty's default reload_config keybind for goos.
+func reloadHint(goos string) string {
+	modifier := "Ctrl"
+	if goos == "darwin" {
+		modifier = "Cmd"
+	}
+	return "Reload Ghostty with " + modifier + "+Shift+, to apply."
 }

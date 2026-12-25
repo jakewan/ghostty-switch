@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -428,5 +429,77 @@ func TestCLIIgnoresApplicationSupportConfig(t *testing.T) {
 	}
 	if want := filepath.Join(home, ".config", "ghostty-switch", "config.yml"); !strings.Contains(string(out), want) {
 		t.Errorf("error should name %s, got: %s", want, out)
+	}
+}
+
+// TestCLIReloadHint pins that every command that writes the override file names
+// the reload shortcut that works on the platform it runs on.
+func TestCLIReloadHint(t *testing.T) {
+	bin := buildBinary(t)
+
+	want := "Reload Ghostty with Ctrl+Shift+, to apply."
+	if runtime.GOOS == "darwin" {
+		want = "Reload Ghostty with Cmd+Shift+, to apply."
+	}
+
+	// Stand in for fzf with a script that selects the first item.
+	stubDir := t.TempDir()
+	stub := "#!/bin/sh\nread -r first\nprintf '%s\\n' \"$first\"\n"
+	if err := os.WriteFile(filepath.Join(stubDir, "fzf"), []byte(stub), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name    string
+		args    []string
+		applied string
+	}{
+		{"profile", []string{"profile", "dark"}, "Applied profile: dark"},
+		{"theme", []string{"theme"}, "Theme set to: Nord"},
+		{"font", []string{"font"}, "Font set to: JetBrains Mono 14pt"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			configPath := filepath.Join(dir, "config.yml")
+			content := "override-file: " + filepath.Join(dir, "overrides") + "\n" +
+				"curated-themes:\n  - Nord\n" +
+				"fonts:\n  - name: JetBrains\n    family: JetBrains Mono\n    size: 14\n" +
+				"profiles:\n  dark:\n    theme: Nord\n"
+			if err := os.WriteFile(configPath, []byte(content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+
+			cmd := exec.Command(bin, append([]string{"--config", configPath}, tt.args...)...)
+			cmd.Env = []string{"HOME=" + dir, "PATH=" + stubDir}
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("%s: %v\n%s", tt.name, err, out)
+			}
+			if got, want := string(out), tt.applied+"\n"+want+"\n"; got != want {
+				t.Errorf("output = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// TestReloadHint covers both platforms' shortcuts regardless of where the
+// tests run.
+func TestReloadHint(t *testing.T) {
+	tests := []struct {
+		goos string
+		want string
+	}{
+		{"darwin", "Reload Ghostty with Cmd+Shift+, to apply."},
+		{"linux", "Reload Ghostty with Ctrl+Shift+, to apply."},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.goos, func(t *testing.T) {
+			if got := reloadHint(tt.goos); got != tt.want {
+				t.Errorf("reloadHint(%q) = %q, want %q", tt.goos, got, tt.want)
+			}
+		})
 	}
 }
