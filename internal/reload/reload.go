@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -76,19 +77,23 @@ func Request(opts Options) error {
 	return errors.New("no Ghostty process above this one")
 }
 
+// semanticVersion matches the format Ghostty reports its version in, capturing
+// the major, minor and patch numbers and any pre-release.
+var semanticVersion = regexp.MustCompile(
+	`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)` +
+		`(-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?` +
+		`(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$`)
+
 // supportsSignal reports whether version is 1.2.0 or later. A pre-release of
 // 1.2.0 may predate the signal handler, so it does not count.
 func supportsSignal(version string) bool {
-	version, _, _ = strings.Cut(version, "+")
-	release, _, isPreRelease := strings.Cut(version, "-")
-
-	parts := strings.Split(release, ".")
-	if len(parts) != 3 {
+	match := semanticVersion.FindStringSubmatch(version)
+	if match == nil {
 		return false
 	}
 	var numbers [3]uint64
-	for i, part := range parts {
-		n, err := strconv.ParseUint(part, 10, 32)
+	for i := range numbers {
+		n, err := strconv.ParseUint(match[i+1], 10, 32)
 		if err != nil {
 			return false
 		}
@@ -97,7 +102,7 @@ func supportsSignal(version string) bool {
 
 	major, minor, patch := numbers[0], numbers[1], numbers[2]
 	if major == 1 && minor == 2 && patch == 0 {
-		return !isPreRelease
+		return match[4] == ""
 	}
 	return major > 1 || major == 1 && minor >= 2
 }

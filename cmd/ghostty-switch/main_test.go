@@ -495,7 +495,7 @@ func TestCLIIgnoresApplicationSupportConfig(t *testing.T) {
 }
 
 // changeCommands lists every command that writes the override file, with the
-// line it prints and the setting it writes.
+// line it prints and what it writes.
 var changeCommands = []struct {
 	name    string
 	args    []string
@@ -504,7 +504,7 @@ var changeCommands = []struct {
 }{
 	{"profile", []string{"profile", "dark"}, "Applied profile: dark", "theme = Nord"},
 	{"theme", []string{"theme"}, "Theme set to: Nord", "theme = Nord"},
-	{"font", []string{"font"}, "Font set to: JetBrains Mono 14pt", "font-family = JetBrains Mono"},
+	{"font", []string{"font"}, "Font set to: JetBrains Mono 14pt", "font-family = JetBrains Mono\nfont-size = 14\n"},
 }
 
 // writeChangeConfig writes a config that every entry in changeCommands works
