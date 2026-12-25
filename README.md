@@ -2,7 +2,7 @@
 
 Interactive CLI for switching [Ghostty](https://ghostty.org) terminal settings — themes, fonts, and named profiles — without manually editing config files.
 
-ghostty-switch writes your selections to an override file that Ghostty hot-reloads, so changes take effect instantly.
+ghostty-switch writes your selections to an override file, then asks the Ghostty it runs in to reload, so most changes show up right away.
 
 ## Features
 
@@ -84,7 +84,11 @@ profiles:
 
 ## How it works
 
-Each subcommand writes selected settings to the override file specified in your config. Ghostty watches this file and hot-reloads on changes, so every write replaces the entire file to prevent stale settings from accumulating.
+Each subcommand writes selected settings to the override file specified in your config. Every write replaces the entire file to prevent stale settings from accumulating.
+
+Ghostty doesn't watch its config files, so ghostty-switch then sends it the signal it reloads on (`SIGUSR2`). The reload covers every window, tab and split of the Ghostty you ran the command in, and applies any other pending edits to your Ghostty config too. Some settings, such as `background-opacity` on macOS, only change after Ghostty restarts, and a terminal whose font size you changed by hand keeps that size.
+
+ghostty-switch prints the shortcut for reloading by hand instead when it can't tell which Ghostty to signal, as inside tmux or over SSH, or when the signal fails. It does the same unless the terminal reports its version as Ghostty 1.2.0 or later, since the signal would close an older one.
 
 ## Development
 

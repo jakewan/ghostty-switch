@@ -15,6 +15,7 @@ import (
 	"github.com/jakewan/ghostty-switch/internal/fzf"
 	"github.com/jakewan/ghostty-switch/internal/overrides"
 	"github.com/jakewan/ghostty-switch/internal/profile"
+	"github.com/jakewan/ghostty-switch/internal/reload"
 	"github.com/jakewan/ghostty-switch/internal/theme"
 )
 
@@ -161,7 +162,7 @@ func runProfile(cfg *config.Config, args []string) {
 	}
 
 	fmt.Printf("Applied profile: %s\n", name)
-	fmt.Println(reloadHint(runtime.GOOS))
+	reloadGhostty()
 }
 
 func runTheme(cfg *config.Config, args []string) {
@@ -213,7 +214,7 @@ func runTheme(cfg *config.Config, args []string) {
 	}
 
 	fmt.Printf("Theme set to: %s\n", selected)
-	fmt.Println(reloadHint(runtime.GOOS))
+	reloadGhostty()
 }
 
 func runFont(cfg *config.Config, _ []string) {
@@ -248,7 +249,7 @@ func runFont(cfg *config.Config, _ []string) {
 	}
 
 	fmt.Printf("Font set to: %s %spt\n", result["font-family"], result["font-size"])
-	fmt.Println(reloadHint(runtime.GOOS))
+	reloadGhostty()
 }
 
 func runCurrent(cfg *config.Config, _ []string) {
@@ -271,7 +272,25 @@ func runCurrent(cfg *config.Config, _ []string) {
 	}
 }
 
-// reloadHint returns the instruction shown after a change is written, naming
+// reloadGhostty asks the Ghostty this command runs in to pick up a change that
+// was just written. The change is already saved, so when Ghostty can't be asked,
+// this says how to reload by hand rather than failing.
+func reloadGhostty() {
+	err := reload.Request(reload.Options{
+		Program: os.Getenv("TERM_PROGRAM"),
+		Version: os.Getenv("TERM_PROGRAM_VERSION"),
+		Parent:  os.Getppid(),
+		Lookup:  reload.Lookup,
+		Signal:  reload.Signal,
+	})
+	if err != nil {
+		fmt.Println(reloadHint(runtime.GOOS))
+		return
+	}
+	fmt.Println("Asked Ghostty to reload its config.")
+}
+
+// reloadHint returns the instruction shown when Ghostty was not reloaded, naming
 // Ghostty's default reload_config keybind for goos.
 func reloadHint(goos string) string {
 	modifier := "Ctrl"
