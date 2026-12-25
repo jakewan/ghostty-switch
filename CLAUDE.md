@@ -2,9 +2,9 @@
 
 ## Project Overview
 
-**ghostty-switch** is a Go CLI tool for interactively switching Ghostty terminal settings — themes, fonts, and named profiles — via hot-reloadable config overrides.
+**ghostty-switch** is a Go CLI tool for interactively switching Ghostty terminal settings — themes, fonts, and named profiles — via an override file that Ghostty reloads on request.
 
-**Ikigai (Purpose):** Enable quick, interactive switching between Ghostty visual configurations (themes, font combos, full profiles) without manually editing config files. Settings are written to an ephemeral override file that Ghostty hot-reloads.
+**Ikigai (Purpose):** Enable quick, interactive switching between Ghostty visual configurations (themes, font combos, full profiles) without manually editing config files. Settings are written to an ephemeral override file, and Ghostty is then asked to reload.
 
 **Architecture:**
 
@@ -13,6 +13,7 @@ config (YAML parsing/validation, XDG paths)
   -> overrides (read/write/merge Ghostty override file)
     -> profile / theme / font (subcommand logic)
       -> main (CLI entry point, subcommand dispatch)
+        -> reload (ask the surrounding Ghostty to reload)
 ```
 
 **Key Components:**
@@ -22,6 +23,7 @@ config (YAML parsing/validation, XDG paths)
 - **internal/profile:** Apply named profiles, list available profiles
 - **internal/theme:** fzf-based theme browsing (curated shortlist or all via `ghostty +list-themes`)
 - **internal/font:** fzf-based font combo browsing from config-defined entries
+- **internal/reload:** Find the Ghostty the command runs in and signal it to reload, only when its version is known to handle the signal
 - **cmd/ghostty-switch:** CLI entry point with subcommands: profile, theme, font, current
 
 ## CLI Interface

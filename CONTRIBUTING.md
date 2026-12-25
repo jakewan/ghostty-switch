@@ -13,7 +13,7 @@ Focus on describing the problem clearly. Solution ideas are welcome as supplemen
 
 ## Scope
 
-ghostty-switch is a single-purpose CLI tool for interactively switching Ghostty terminal settings — themes, fonts, and named profiles — via hot-reloadable config overrides.
+ghostty-switch is a single-purpose CLI tool for interactively switching Ghostty terminal settings — themes, fonts, and named profiles — via an override file that Ghostty reloads on request.
 
 Contributions should stay within this focused scope. If you're unsure whether something fits, open an issue describing the problem first.
 

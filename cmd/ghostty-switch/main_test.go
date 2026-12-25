@@ -1,13 +1,79 @@
 package main
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
+
+// standInReport is set in the environment of a copy of this test binary to make
+// it act as Ghostty. It names the file that copy reports to.
+const standInReport = "GHOSTTY_SWITCH_TEST_STAND_IN_REPORT"
+
+func TestMain(m *testing.M) {
+	if report := os.Getenv(standInReport); report != "" {
+		if err := runStandIn(report, os.Args[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, "stand-in:", err)
+			os.Exit(1)
+		}
+		return
+	}
+
+	// When these tests run inside Ghostty, the binary under test would inherit
+	// these and ask the developer's own terminal to reload.
+	for _, name := range []string{"TERM_PROGRAM", "TERM_PROGRAM_VERSION"} {
+		if err := os.Unsetenv(name); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+	}
+	os.Exit(m.Run())
+}
+
+// runStandIn runs args as a child process, as Ghostty runs a shell, and writes
+// one line to report for each SIGUSR2 it receives: the override file's content
+// at that moment.
+func runStandIn(report string, args []string) error {
+	signals := make(chan os.Signal, 8)
+	signal.Notify(signals, syscall.SIGUSR2)
+
+	cmd := exec.Command(args[0], args[1:]...)
+	cmd.Env = slices.DeleteFunc(os.Environ(), func(entry string) bool {
+		return strings.HasPrefix(entry, standInReport+"=")
+	})
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	if err := cmd.Run(); err != nil {
+		return err
+	}
+
+	// A signal is already pending when its sender exits, so this only allows
+	// for the Go runtime handing it over.
+	var received strings.Builder
+	settled := time.After(500 * time.Millisecond)
+	for {
+		select {
+		case <-signals:
+			content, err := os.ReadFile(filepath.Join(filepath.Dir(report), "overrides"))
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+			fmt.Fprintf(&received, "%q\n", content)
+		case <-settled:
+			return os.WriteFile(report, []byte(received.String()), 0o644)
+		}
+	}
+}
 
 // buildBinary builds the ghostty-switch binary into the test temp directory
 // and returns the path to the binary.
@@ -432,55 +498,159 @@ func TestCLIIgnoresApplicationSupportConfig(t *testing.T) {
 	}
 }
 
-// TestCLIReloadHint pins that every command that writes the override file names
-// the reload shortcut that works on the platform it runs on.
-func TestCLIReloadHint(t *testing.T) {
-	bin := buildBinary(t)
+// changeCommands lists every command that writes the override file, with the
+// line it prints and the setting it writes.
+var changeCommands = []struct {
+	name    string
+	args    []string
+	applied string
+	setting string
+}{
+	{"profile", []string{"profile", "dark"}, "Applied profile: dark", "theme = Nord"},
+	{"theme", []string{"theme"}, "Theme set to: Nord", "theme = Nord"},
+	{"font", []string{"font"}, "Font set to: JetBrains Mono 14pt", "font-family = JetBrains Mono"},
+}
 
-	want := "Reload Ghostty with Ctrl+Shift+, to apply."
-	if runtime.GOOS == "darwin" {
-		want = "Reload Ghostty with Cmd+Shift+, to apply."
-	}
-
-	// Stand in for fzf with a script that selects the first item.
-	stubDir := t.TempDir()
-	stub := "#!/bin/sh\nread -r first\nprintf '%s\\n' \"$first\"\n"
-	if err := os.WriteFile(filepath.Join(stubDir, "fzf"), []byte(stub), 0o755); err != nil {
+// writeChangeConfig writes a config that every entry in changeCommands works
+// with, whose override file is dir/overrides, and returns its path.
+func writeChangeConfig(t *testing.T, dir string) string {
+	t.Helper()
+	configPath := filepath.Join(dir, "config.yml")
+	content := "override-file: " + filepath.Join(dir, "overrides") + "\n" +
+		"curated-themes:\n  - Nord\n" +
+		"fonts:\n  - name: JetBrains\n    family: JetBrains Mono\n    size: 14\n" +
+		"profiles:\n  dark:\n    theme: Nord\n"
+	if err := os.WriteFile(configPath, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	return configPath
+}
 
-	tests := []struct {
-		name    string
-		args    []string
-		applied string
-	}{
-		{"profile", []string{"profile", "dark"}, "Applied profile: dark"},
-		{"theme", []string{"theme"}, "Theme set to: Nord"},
-		{"font", []string{"font"}, "Font set to: JetBrains Mono 14pt"},
+// stubFzf writes a stand-in for fzf that selects the first item, and returns
+// the directory to put on PATH.
+func stubFzf(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	stub := "#!/bin/sh\nread -r first\nprintf '%s\\n' \"$first\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "fzf"), []byte(stub), 0o755); err != nil {
+		t.Fatal(err)
 	}
+	return dir
+}
 
-	for _, tt := range tests {
+// platformHint is the manual reload instruction for the platform running the
+// tests.
+func platformHint() string {
+	if runtime.GOOS == "darwin" {
+		return "Reload Ghostty with Cmd+Shift+, to apply."
+	}
+	return "Reload Ghostty with Ctrl+Shift+, to apply."
+}
+
+// TestCLIReloadHint pins that every command that writes the override file names
+// the reload shortcut for the platform it runs on when it is not running in
+// Ghostty.
+func TestCLIReloadHint(t *testing.T) {
+	bin := buildBinary(t)
+	stubDir := stubFzf(t)
+
+	for _, tt := range changeCommands {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
-			configPath := filepath.Join(dir, "config.yml")
-			content := "override-file: " + filepath.Join(dir, "overrides") + "\n" +
-				"curated-themes:\n  - Nord\n" +
-				"fonts:\n  - name: JetBrains\n    family: JetBrains Mono\n    size: 14\n" +
-				"profiles:\n  dark:\n    theme: Nord\n"
-			if err := os.WriteFile(configPath, []byte(content), 0o644); err != nil {
-				t.Fatal(err)
-			}
-
-			cmd := exec.Command(bin, append([]string{"--config", configPath}, tt.args...)...)
+			cmd := exec.Command(bin, append([]string{"--config", writeChangeConfig(t, dir)}, tt.args...)...)
 			cmd.Env = []string{"HOME=" + dir, "PATH=" + stubDir}
 			out, err := cmd.CombinedOutput()
 			if err != nil {
 				t.Fatalf("%s: %v\n%s", tt.name, err, out)
 			}
-			if got, want := string(out), tt.applied+"\n"+want+"\n"; got != want {
+			if got, want := string(out), tt.applied+"\n"+platformHint()+"\n"; got != want {
 				t.Errorf("output = %q, want %q", got, want)
 			}
 		})
+	}
+}
+
+// TestCLIReloadsGhostty runs each command as a child of a process named ghostty
+// that records the reload signals it receives. The search for Ghostty stops at
+// the nearest match, so it never reaches a real Ghostty running these tests.
+func TestCLIReloadsGhostty(t *testing.T) {
+	bin := buildBinary(t)
+	stubDir := stubFzf(t)
+	standIn := filepath.Join(t.TempDir(), "ghostty")
+	copyTestBinary(t, standIn)
+
+	environments := []struct {
+		name    string
+		env     []string
+		signals int
+		message string
+	}{
+		{
+			name:    "supported version",
+			env:     []string{"TERM_PROGRAM=ghostty", "TERM_PROGRAM_VERSION=1.2.0"},
+			signals: 1,
+			message: "Asked Ghostty to reload its config.",
+		},
+		{
+			name:    "version that the signal would kill",
+			env:     []string{"TERM_PROGRAM=ghostty", "TERM_PROGRAM_VERSION=1.1.3"},
+			message: platformHint(),
+		},
+		{
+			name:    "no Ghostty variables",
+			message: platformHint(),
+		},
+	}
+
+	for _, env := range environments {
+		for _, tt := range changeCommands {
+			t.Run(env.name+"/"+tt.name, func(t *testing.T) {
+				dir := t.TempDir()
+				report := filepath.Join(dir, "report")
+				cmd := exec.Command(standIn, append([]string{bin, "--config", writeChangeConfig(t, dir)}, tt.args...)...)
+				cmd.Env = append([]string{
+					"HOME=" + dir,
+					"PATH=" + stubDir + ":/usr/bin:/bin",
+					standInReport + "=" + report,
+				}, env.env...)
+				out, err := cmd.CombinedOutput()
+				if err != nil {
+					t.Fatalf("%s: %v\n%s", tt.name, err, out)
+				}
+				if got, want := string(out), tt.applied+"\n"+env.message+"\n"; got != want {
+					t.Errorf("output = %q, want %q", got, want)
+				}
+
+				data, err := os.ReadFile(report)
+				if err != nil {
+					t.Fatal(err)
+				}
+				received := strings.Count(string(data), "\n")
+				if received != env.signals {
+					t.Errorf("Ghostty received %d reload signals, want %d", received, env.signals)
+				}
+				if received > 0 && !strings.Contains(string(data), tt.setting) {
+					t.Errorf("override file held %s when Ghostty was signaled, want it to contain %q", data, tt.setting)
+				}
+			})
+		}
+	}
+}
+
+// copyTestBinary copies the running test binary to path. Its new name is what
+// makes it look like Ghostty to the binary under test.
+func copyTestBinary(t *testing.T, path string) {
+	t.Helper()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o755); err != nil {
+		t.Fatal(err)
 	}
 }
 
