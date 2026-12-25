@@ -3,7 +3,9 @@
 //
 // Ghostty reloads on SIGUSR2 from version 1.2.0. An earlier version is
 // terminated by that signal, along with every terminal in it, so Request sends
-// it only when it can tell that the version is new enough.
+// it only when the environment names a version that is new enough. That relies on
+// the environment coming from the Ghostty that Request finds: nothing here checks
+// the version of the running process itself.
 package reload
 
 import (
@@ -17,7 +19,8 @@ import (
 	"syscall"
 )
 
-// processName is the name of Ghostty's executable on macOS and Linux.
+// processName is the name Ghostty runs under. A package that renames the
+// executable, as wrapper scripts can, is not found, so it is never signaled.
 const processName = "ghostty"
 
 // Process is what a LookupFunc reports about one process.
@@ -101,8 +104,7 @@ func supportsSignal(version string) bool {
 
 // Lookup describes a running process using ps, which macOS and Linux share.
 func Lookup(pid int) (Process, error) {
-	// -ww stops ps from cutting a long path short of the executable's name.
-	out, err := exec.Command("ps", "-ww", "-o", "ppid=", "-o", "comm=", "-p", strconv.Itoa(pid)).Output()
+	out, err := exec.Command("ps", "-o", "ppid=", "-o", "comm=", "-p", strconv.Itoa(pid)).Output()
 	if err != nil {
 		return Process{}, fmt.Errorf("ps: %w", err)
 	}
@@ -110,7 +112,7 @@ func Lookup(pid int) (Process, error) {
 }
 
 // parseProcess reads a line holding a parent process ID and a command, which is
-// a full path on macOS and a bare name on Linux.
+// usually a full path on macOS and is a bare name on Linux.
 func parseProcess(output string) (Process, error) {
 	parent, command, found := strings.Cut(strings.TrimSpace(output), " ")
 	if !found {

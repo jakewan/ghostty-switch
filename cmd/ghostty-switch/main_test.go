@@ -1,9 +1,7 @@
 package main
 
 import (
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -19,6 +17,9 @@ import (
 // standInReport is set in the environment of a copy of this test binary to make
 // it act as Ghostty. It names the file that copy reports to.
 const standInReport = "GHOSTTY_SWITCH_TEST_STAND_IN_REPORT"
+
+// standInPID tells the stub ps which process is the stand-in.
+const standInPID = "GHOSTTY_SWITCH_TEST_STAND_IN_PID"
 
 func TestMain(m *testing.M) {
 	if report := os.Getenv(standInReport); report != "" {
@@ -41,16 +42,15 @@ func TestMain(m *testing.M) {
 }
 
 // runStandIn runs args as a child process, as Ghostty runs a shell, and writes
-// one line to report for each SIGUSR2 it receives: the override file's content
-// at that moment.
+// one line to report for each SIGUSR2 it receives.
 func runStandIn(report string, args []string) error {
 	signals := make(chan os.Signal, 8)
 	signal.Notify(signals, syscall.SIGUSR2)
 
 	cmd := exec.Command(args[0], args[1:]...)
-	cmd.Env = slices.DeleteFunc(os.Environ(), func(entry string) bool {
+	cmd.Env = append(slices.DeleteFunc(os.Environ(), func(entry string) bool {
 		return strings.HasPrefix(entry, standInReport+"=")
-	})
+	}), fmt.Sprintf("%s=%d", standInPID, os.Getpid()))
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {
@@ -64,11 +64,7 @@ func runStandIn(report string, args []string) error {
 	for {
 		select {
 		case <-signals:
-			content, err := os.ReadFile(filepath.Join(filepath.Dir(report), "overrides"))
-			if err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return err
-			}
-			fmt.Fprintf(&received, "%q\n", content)
+			received.WriteString("SIGUSR2\n")
 		case <-settled:
 			return os.WriteFile(report, []byte(received.String()), 0o644)
 		}
@@ -538,6 +534,22 @@ func stubFzf(t *testing.T) string {
 	return dir
 }
 
+// stubPs adds a stand-in for ps to dir. It copies the override file as it stands
+// at each lookup, which comes before any signal, to at-lookup beside it. It
+// passes a lookup of the stand-in to the real ps and refuses any other, so the
+// binary under test cannot find a real Ghostty running these tests.
+func stubPs(t *testing.T, dir string) {
+	t.Helper()
+	stub := "#!/bin/sh\n" +
+		"cat \"$HOME/overrides\" >> \"$HOME/at-lookup\"\n" +
+		"for pid; do :; done\n" +
+		"[ \"$pid\" = \"$" + standInPID + "\" ] || exit 1\n" +
+		"exec /bin/ps \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "ps"), []byte(stub), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // platformHint is the manual reload instruction for the platform running the
 // tests.
 func platformHint() string {
@@ -571,11 +583,11 @@ func TestCLIReloadHint(t *testing.T) {
 }
 
 // TestCLIReloadsGhostty runs each command as a child of a process named ghostty
-// that records the reload signals it receives. The search for Ghostty stops at
-// the nearest match, so it never reaches a real Ghostty running these tests.
+// that records the reload signals it receives.
 func TestCLIReloadsGhostty(t *testing.T) {
 	bin := buildBinary(t)
 	stubDir := stubFzf(t)
+	stubPs(t, stubDir)
 	standIn := filepath.Join(t.TempDir(), "ghostty")
 	copyTestBinary(t, standIn)
 
@@ -605,6 +617,7 @@ func TestCLIReloadsGhostty(t *testing.T) {
 	for _, env := range environments {
 		for _, tt := range changeCommands {
 			t.Run(env.name+"/"+tt.name, func(t *testing.T) {
+				t.Parallel()
 				dir := t.TempDir()
 				report := filepath.Join(dir, "report")
 				cmd := exec.Command(standIn, append([]string{bin, "--config", writeChangeConfig(t, dir)}, tt.args...)...)
@@ -625,12 +638,18 @@ func TestCLIReloadsGhostty(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				received := strings.Count(string(data), "\n")
-				if received != env.signals {
+				if received := strings.Count(string(data), "\n"); received != env.signals {
 					t.Errorf("Ghostty received %d reload signals, want %d", received, env.signals)
 				}
-				if received > 0 && !strings.Contains(string(data), tt.setting) {
-					t.Errorf("override file held %s when Ghostty was signaled, want it to contain %q", data, tt.setting)
+				if env.signals == 0 {
+					return
+				}
+				saved, err := os.ReadFile(filepath.Join(dir, "at-lookup"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !strings.Contains(string(saved), tt.setting) {
+					t.Errorf("override file held %q before Ghostty was signaled, want it to contain %q", saved, tt.setting)
 				}
 			})
 		}
