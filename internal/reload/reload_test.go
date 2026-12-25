@@ -130,7 +130,9 @@ func TestRequestOnlySignalsSupportedVersions(t *testing.T) {
 		{"ghostty", "1.3.0 ", false},
 		{"ghostty", "1.3.0\n", false},
 		{"ghostty", "v1.3.0", false},
-		{"ghostty", "1.4294967296.0", false},
+		{"ghostty", "1.3.0-main.01", false},
+		{"ghostty", "1.3", false},
+		{"ghostty", "2", false},
 		{"tmux", "3.5.0", false},
 		{"", "1.4.0", false},
 	}

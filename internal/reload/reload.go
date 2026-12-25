@@ -14,10 +14,11 @@ import (
 	"os"
 	"os/exec"
 	"path"
-	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
+
+	"golang.org/x/mod/semver"
 )
 
 // processName is the name Ghostty runs under. A package that renames the
@@ -77,34 +78,15 @@ func Request(opts Options) error {
 	return errors.New("no Ghostty process above this one")
 }
 
-// semanticVersion matches the format Ghostty reports its version in, capturing
-// the major, minor and patch numbers and any pre-release.
-var semanticVersion = regexp.MustCompile(
-	`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)` +
-		`(-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?` +
-		`(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$`)
-
 // supportsSignal reports whether version is 1.2.0 or later. A pre-release of
-// 1.2.0 may predate the signal handler, so it does not count.
+// 1.2.0 may predate the signal handler, and sorts before it, so it does not
+// count.
 func supportsSignal(version string) bool {
-	match := semanticVersion.FindStringSubmatch(version)
-	if match == nil {
-		return false
-	}
-	var numbers [3]uint64
-	for i := range numbers {
-		n, err := strconv.ParseUint(match[i+1], 10, 32)
-		if err != nil {
-			return false
-		}
-		numbers[i] = n
-	}
-
-	major, minor, patch := numbers[0], numbers[1], numbers[2]
-	if major == 1 && minor == 2 && patch == 0 {
-		return match[4] == ""
-	}
-	return major > 1 || major == 1 && minor >= 2
+	v := "v" + version
+	// semver reads a short form such as "1.2" as 1.2.0, but Ghostty always
+	// reports all three numbers.
+	isFull := strings.HasPrefix(v, semver.MajorMinor(v)+".")
+	return semver.IsValid(v) && isFull && semver.Compare(v, "v1.2.0") >= 0
 }
 
 // Lookup describes a running process using ps, which macOS and Linux share.
