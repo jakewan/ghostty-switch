@@ -408,3 +408,25 @@ func TestCLIDefaultConfigPath(t *testing.T) {
 		})
 	}
 }
+
+// TestCLIIgnoresApplicationSupportConfig pins that a config present only in the
+// macOS Application Support directory is not picked up as a fallback.
+func TestCLIIgnoresApplicationSupportConfig(t *testing.T) {
+	bin := buildBinary(t)
+	home := t.TempDir()
+	oldDir := filepath.Join(home, "Library", "Application Support", "ghostty-switch")
+	if err := os.MkdirAll(oldDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeTestConfig(t, oldDir, filepath.Join(home, "overrides"))
+
+	cmd := exec.Command(bin, "profile", "--list")
+	cmd.Env = []string{"HOME=" + home}
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatalf("expected non-zero exit, got: %s", out)
+	}
+	if want := filepath.Join(home, ".config", "ghostty-switch", "config.yml"); !strings.Contains(string(out), want) {
+		t.Errorf("error should name %s, got: %s", want, out)
+	}
+}
