@@ -62,6 +62,10 @@ update-deps:
 verify:
     go mod verify
 
+# Scan dependencies and the standard library for known vulnerabilities
+vuln:
+    go tool govulncheck ./...
+
 # --bump because every version in mise.toml is exact: without it, mise compares
 # each pin with itself and always reports it as current.
 
