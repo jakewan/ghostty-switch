@@ -81,10 +81,17 @@ func main() {
 		return
 	}
 
-	// Only check for misplaced global flags on recognized subcommands,
+	// Only look for help and misplaced global flags on recognized subcommands,
 	// so unknown commands still get the "unknown command" error.
 	if _, ok := subcommands[subcmd]; ok {
-		checkForMisplacedGlobalFlags(subcmd, subcmdArgs)
+		options := beforeBareDashes(subcmdArgs)
+		// Asking for help wins over any mistake beside it, and must not run
+		// the command.
+		if slices.ContainsFunc(options, isHelpFlag) {
+			fmt.Print(usage)
+			return
+		}
+		checkForMisplacedGlobalFlags(subcmd, options)
 	}
 
 	cfg, err := loadConfig(*configFlag)
@@ -102,6 +109,26 @@ func main() {
 	handler(cfg, subcmdArgs)
 }
 
+// beforeBareDashes returns the args that can be options: those before a bare --,
+// which marks everything after it as a plain argument.
+func beforeBareDashes(args []string) []string {
+	if i := slices.Index(args, "--"); i >= 0 {
+		return args[:i]
+	}
+	return args
+}
+
+func isHelpFlag(arg string) bool {
+	switch arg {
+	case "-h", "--h", "-help", "--help":
+		return true
+	}
+	return false
+}
+
+// checkForMisplacedGlobalFlags exits with a hint if a global flag is anywhere in
+// args. That can't mistake a value for a flag while no subcommand has a flag that
+// takes one.
 func checkForMisplacedGlobalFlags(subcmd string, args []string) {
 	globalFlagNames := []string{"--config", "-config"}
 	for _, arg := range args {
@@ -111,11 +138,6 @@ func checkForMisplacedGlobalFlags(subcmd string, args []string) {
 				fmt.Fprintf(os.Stderr, "  try: ghostty-switch %s <value> %s ...\n\n", gf, subcmd)
 				os.Exit(1)
 			}
-		}
-		// Stop scanning at the first non-flag argument to avoid false
-		// positives from subcommand positional args.
-		if !strings.HasPrefix(arg, "-") {
-			break
 		}
 	}
 }
@@ -142,12 +164,25 @@ func parseFlags(fs *flag.FlagSet, args []string) {
 	}
 }
 
+// rejectExtraArgs exits with an error if fs was left with more than allowed
+// arguments. Flag parsing stops at the first plain argument, so a flag after one
+// is caught here too.
+func rejectExtraArgs(fs *flag.FlagSet, allowed int) {
+	if fs.NArg() <= allowed {
+		return
+	}
+	fmt.Fprintf(os.Stderr, "error: unexpected argument %q for %q\n", fs.Arg(allowed), fs.Name())
+	fmt.Fprintln(os.Stderr, `Run "ghostty-switch --help" for usage.`)
+	os.Exit(1)
+}
+
 func runProfile(cfg *config.Config, args []string) {
 	fs := flag.NewFlagSet("profile", flag.ExitOnError)
 	listFlag := fs.Bool("list", false, "list available profiles")
 	parseFlags(fs, args)
 
 	if *listFlag {
+		rejectExtraArgs(fs, 0)
 		if err := profile.List(cfg.Profiles, os.Stdout); err != nil {
 			fmt.Fprintf(os.Stderr, "error: %v\n", err)
 			os.Exit(1)
@@ -160,6 +195,8 @@ func runProfile(cfg *config.Config, args []string) {
 		fmt.Fprintln(os.Stderr, "Usage: ghostty-switch profile <name> | --list")
 		os.Exit(1)
 	}
+
+	rejectExtraArgs(fs, 1)
 
 	name := positional[0]
 	settings, ok := cfg.Profiles[name]
@@ -182,14 +219,15 @@ func runProfile(cfg *config.Config, args []string) {
 }
 
 func runTheme(cfg *config.Config, args []string) {
+	fs := flag.NewFlagSet("theme", flag.ExitOnError)
+	allFlag := fs.Bool("all", false, "browse all Ghostty themes")
+	parseFlags(fs, args)
+	rejectExtraArgs(fs, 0)
+
 	if err := fzf.RequireBinary(); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
 	}
-
-	fs := flag.NewFlagSet("theme", flag.ExitOnError)
-	allFlag := fs.Bool("all", false, "browse all Ghostty themes")
-	parseFlags(fs, args)
 
 	var themes []string
 	if !*allFlag {
@@ -233,7 +271,11 @@ func runTheme(cfg *config.Config, args []string) {
 	reloadGhostty()
 }
 
-func runFont(cfg *config.Config, _ []string) {
+func runFont(cfg *config.Config, args []string) {
+	fs := flag.NewFlagSet("font", flag.ExitOnError)
+	parseFlags(fs, args)
+	rejectExtraArgs(fs, 0)
+
 	if err := fzf.RequireBinary(); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
@@ -268,7 +310,11 @@ func runFont(cfg *config.Config, _ []string) {
 	reloadGhostty()
 }
 
-func runCurrent(cfg *config.Config, _ []string) {
+func runCurrent(cfg *config.Config, args []string) {
+	fs := flag.NewFlagSet("current", flag.ExitOnError)
+	parseFlags(fs, args)
+	rejectExtraArgs(fs, 0)
+
 	settings, err := overrides.Read(cfg.OverrideFile)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
