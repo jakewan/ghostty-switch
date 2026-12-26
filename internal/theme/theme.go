@@ -74,4 +74,3 @@ func listAllThemes() ([]string, error) {
 
 	return themes, nil
 }
-

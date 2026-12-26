@@ -1,6 +1,7 @@
 package fzf
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -22,13 +23,13 @@ func Run(items []string, prompt string) (string, error) {
 
 	out, err := cmd.Output()
 	if err != nil {
-		// fzf exits 130 on ESC/Ctrl-C (user cancelled)
-		if exitErr, ok := err.(*exec.ExitError); ok && exitErr.ExitCode() == 130 {
-			return "", nil
-		}
-		// fzf exits 1 when no match found
-		if exitErr, ok := err.(*exec.ExitError); ok && exitErr.ExitCode() == 1 {
-			return "", nil
+		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
+			switch exitErr.ExitCode() {
+			case 130: // ESC/Ctrl-C (user cancelled)
+				return "", nil
+			case 1: // no match found
+				return "", nil
+			}
 		}
 		return "", fmt.Errorf("fzf: %w", err)
 	}

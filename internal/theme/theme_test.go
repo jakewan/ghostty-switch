@@ -43,10 +43,12 @@ func TestBrowseAllUsesAllPrompt(t *testing.T) {
 		t.Skip("ghostty not installed, skipping --all test")
 	}
 
-	_, _ = Browse(Options{
+	if _, err := Browse(Options{
 		All:    true,
 		FzfRun: mockFzf,
-	})
+	}); err != nil {
+		t.Fatalf("Browse: %v", err)
+	}
 
 	if capturedPrompt != "Theme (all): " {
 		t.Errorf("prompt = %q, want \"Theme (all): \"", capturedPrompt)

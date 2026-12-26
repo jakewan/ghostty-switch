@@ -64,8 +64,8 @@ func TestWriteIncludesHeader(t *testing.T) {
 		t.Fatalf("Write: %v", err)
 	}
 
-	data, _ := os.ReadFile(path)
-	if !strings.HasPrefix(string(data), header) {
+	data := readFile(t, path)
+	if !strings.HasPrefix(data, header) {
 		t.Error("written file does not start with header comment")
 	}
 }
@@ -75,9 +75,9 @@ func TestWriteSortsKeys(t *testing.T) {
 	path := filepath.Join(dir, "overrides")
 
 	settings := map[string]string{
-		"theme":            "Nord",
-		"font-size":        "14",
-		"font-family":      "Mono",
+		"theme":              "Nord",
+		"font-size":          "14",
+		"font-family":        "Mono",
 		"background-opacity": "0.9",
 	}
 
@@ -85,8 +85,8 @@ func TestWriteSortsKeys(t *testing.T) {
 		t.Fatalf("Write: %v", err)
 	}
 
-	data, _ := os.ReadFile(path)
-	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	data := readFile(t, path)
+	lines := strings.Split(strings.TrimSpace(data), "\n")
 
 	// Skip header line
 	settingLines := lines[1:]
@@ -133,8 +133,7 @@ func TestWriteEmitsClearingLineForListValuedKeys(t *testing.T) {
 		t.Fatalf("Write: %v", err)
 	}
 
-	data, _ := os.ReadFile(path)
-	content := string(data)
+	content := readFile(t, path)
 
 	// Clearing line must precede the value line, consecutive, for list-valued keys.
 	wantPair := "font-family =\nfont-family = MartianMono Nerd Font\n"
@@ -167,10 +166,7 @@ func TestWriteEmitsClearingLineForEachListValuedKey(t *testing.T) {
 		t.Fatalf("Write: %v", err)
 	}
 
-	content := func() string {
-		data, _ := os.ReadFile(path)
-		return string(data)
-	}()
+	content := readFile(t, path)
 
 	for k, v := range settings {
 		want := k + " =\n" + k + " = " + v + "\n"
@@ -230,4 +226,13 @@ func TestMerge(t *testing.T) {
 	if merged["font-family"] != "Mono" {
 		t.Errorf("font-family = %q, want \"Mono\"", merged["font-family"])
 	}
+}
+
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("reading override file: %v", err)
+	}
+	return string(data)
 }
