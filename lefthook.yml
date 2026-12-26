@@ -16,14 +16,11 @@ pre-push:
   parallel: true
   commands:
     lint:
-      glob: '**/*.go'
       run: golangci-lint run ./...
       skip: [merge]
     test:
-      glob: '**/*.go'
       run: go test -race ./...
       skip: [merge]
     build:
-      glob: '**/*.go'
       run: go build ./...
       skip: [merge]
