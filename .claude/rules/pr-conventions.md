@@ -27,7 +27,7 @@ The body says why, in proportion to the change. Do not restate the diff or narra
 `CHANGELOG.md` follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and is written by hand in the pull request making the change.
 
 - **Needs an entry:** a change a user can see, in commands, flags, output, exit status, the config format, or what is written to the override file or sent to Ghostty. So does a dependency update that fixes a vulnerability reachable from this program, under `Security`.
-- **Needs none:** refactors, tests, tooling, CI, documentation and agent rules.
+- **Needs none:** refactors, tests, tooling (the pinned Go version included), CI, documentation and agent rules.
 - **Form:** under `## [Unreleased]`, in the matching category, in present tense, ending with the pull request as `(#N)`. Use the issue number until the pull request exists, then replace it.
 - **A fix to something already on `main` gets its own entry,** even though nothing has been released, because people build from `main`. Within one pull request, amend the entry instead.
 - **Say what to do** when a change needs action from the user, such as moving a file.
@@ -39,6 +39,8 @@ The body says why, in proportion to the change. Do not restate the diff or narra
 (extension point: `freshness-response-policy`)
 
 GitHub refuses to merge a branch that is behind `main`. However small the gap, merge `main` into the branch and let the checks run again. Never rebase a pushed branch.
+
+A Dependabot branch that only Dependabot has pushed to is the exception. Have Dependabot refresh it, with an `@dependabot rebase` comment the maintainer has agreed to, since a commit pushed there makes the branch ours to keep up to date.
 
 ## Review Findings: Fix or Defer
 

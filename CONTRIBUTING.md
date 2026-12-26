@@ -56,13 +56,13 @@ The project uses BDD-style/outside-in TDD:
 - For CLI changes, write integration tests that invoke the built binary and assert on output and exit codes
 - Tests use the standard `testing` package — no external test frameworks
 - Use table-driven tests for multiple scenarios
-- Tests never touch your own Ghostty or its config files
+- Tests must never signal your own Ghostty or write to its files
 
 ## Pull Requests
 
 - Keep PRs small and focused — each PR should serve a single purpose
 - PRs are squash-merged, so commit history within a branch doesn't need to be pristine
-- Give the PR a [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) title, such as `fix(config): …`, because it becomes the commit on `main`
+- Give the PR a [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) title, such as `fix(config): …`. If the PR has a single commit, title that commit the same way, because GitHub then suggests the commit's title for `main`
 
 `main` accepts changes only through a PR, for everyone. To merge, GitHub requires:
 

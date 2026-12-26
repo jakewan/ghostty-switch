@@ -17,10 +17,11 @@ There are no releases yet, so a change reaches people when it lands on `main`, a
 ### Changed
 
 - On macOS, the config file is now read from `$XDG_CONFIG_HOME/ghostty-switch/config.yml`, or `~/.config/ghostty-switch/config.yml` when that variable is unset or not an absolute path, as on Linux. A config file in `~/Library/Application Support/ghostty-switch` is no longer found: move it, or name it with `--config`. (#28)
+- On Linux, an `XDG_CONFIG_HOME` that is not an absolute path is ignored and `~/.config` used, where it was an error before. (#28)
 
 ### Fixed
 
-- `--config` without a path, or placed after the subcommand, reports the mistake instead of failing in a confusing way. (#4, #7)
+- `--config` without a path, or placed directly after the subcommand, reports the mistake instead of failing in a confusing way. (#4, #7)
 - Fonts and keybinds in the override file replace the ones in your main Ghostty config instead of being added to them. (#21)
 - On macOS, the shortcut printed for reloading by hand uses Cmd, as Ghostty does there, instead of Ctrl. (#29)
 - `profile --list` and `current` report an error and exit with status 1 when their output can't be written, instead of reporting success. (#33, #36)
