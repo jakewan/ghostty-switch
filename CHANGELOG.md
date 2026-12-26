@@ -1,0 +1,26 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+There are no releases yet, so a change reaches people when it lands on `main`, and a fix to an earlier change gets its own entry.
+
+## [Unreleased]
+
+### Added
+
+- `ghostty-switch profile <name>` applies a named set of Ghostty settings, `theme` and `font` pick one interactively with fzf, and `current` shows the settings now in the override file. (#2)
+- `curated-themes` accepts a list of theme names in the config file, as well as the path of a file that lists them. (#11)
+- After a change, ghostty-switch asks the Ghostty it runs in to reload, so most changes show up right away. When it can't tell that this is safe, it prints the shortcut for reloading by hand. (#30)
+
+### Changed
+
+- On macOS, the config file is now read from `$XDG_CONFIG_HOME/ghostty-switch/config.yml`, or `~/.config/ghostty-switch/config.yml` when that variable is unset or not an absolute path, as on Linux. A config file in `~/Library/Application Support/ghostty-switch` is no longer found: move it, or name it with `--config`. (#28)
+
+### Fixed
+
+- `--config` without a path, or placed after the subcommand, reports the mistake instead of failing in a confusing way. (#4, #7)
+- Fonts and keybinds in the override file replace the ones in your main Ghostty config instead of being added to them. (#21)
+- On macOS, the shortcut printed for reloading by hand uses Cmd, as Ghostty does there, instead of Ctrl. (#29)
+- `profile --list` and `current` report an error and exit with status 1 when their output can't be written, instead of reporting success. (#33, #36)

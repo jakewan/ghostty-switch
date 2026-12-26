@@ -6,7 +6,7 @@ ghostty-switch writes your selections to an override file, then asks the Ghostty
 
 ## Features
 
-- **Theme switching** — browse and preview themes interactively via fzf, with optional curated shortlist
+- **Theme switching** — browse themes interactively via fzf, with optional curated shortlist
 - **Font switching** — pick from pre-configured font combos (family + size)
 - **Profile switching** — apply named profiles that set any combination of Ghostty settings
 - **Current settings** — display the active override file contents
@@ -119,9 +119,9 @@ just test       # Run all tests
 just lint       # Run golangci-lint
 ```
 
-Git hooks are managed by [Lefthook](https://github.com/evilmartians/lefthook) — run `lefthook install` after cloning.
+Git hooks are managed by [Lefthook](https://github.com/evilmartians/lefthook) — run `just hooks` after cloning.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for development guidelines.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development guidelines, [CHANGELOG.md](CHANGELOG.md) for what has changed, and [SECURITY.md](SECURITY.md) for reporting a vulnerability.
 
 ## Built with Claude Code
 
