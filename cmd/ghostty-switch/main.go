@@ -399,7 +399,9 @@ func runReset(cfg *config.Config, args []string) {
 
 	// Clear and reload without checking whether anything is set. The file can't
 	// answer that: Ghostty may not have reloaded since an earlier reset, and it
-	// applies lines that overrides.Read skips, such as a bare key.
+	// applies lines that overrides.Read skips, such as a bare key, which turns an
+	// on/off setting on (see parseIntoField in Ghostty's src/cli/args.zig).
+	// Stopping there would leave those settings in effect.
 	//
 	// Empty the file rather than remove it. Ghostty reports an error for a
 	// config-file that doesn't exist unless its path starts with "?" (see

@@ -1115,26 +1115,12 @@ func TestCLIReloadsGhostty(t *testing.T) {
 			t.Run(env.name+"/"+tt.name, func(t *testing.T) {
 				t.Parallel()
 				dir := t.TempDir()
-				report := filepath.Join(dir, "report")
-				cmd := exec.Command(standIn, append([]string{bin, "--config", writeChangeConfig(t, dir)}, tt.args...)...)
-				cmd.Env = append([]string{
-					"HOME=" + dir,
-					"PATH=" + stubDir + ":/usr/bin:/bin",
-					standInReport + "=" + report,
-				}, env.env...)
-				out, err := cmd.CombinedOutput()
-				if err != nil {
-					t.Fatalf("%s: %v\n%s", tt.name, err, out)
+				args := append([]string{bin, "--config", writeChangeConfig(t, dir)}, tt.args...)
+				out, received := runInStandIn(t, standIn, stubDir, dir, env.env, args)
+				if want := tt.applied + "\n" + env.message + "\n"; out != want {
+					t.Errorf("output = %q, want %q", out, want)
 				}
-				if got, want := string(out), tt.applied+"\n"+env.message+"\n"; got != want {
-					t.Errorf("output = %q, want %q", got, want)
-				}
-
-				data, err := os.ReadFile(report)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if received := strings.Count(string(data), "\n"); received != env.signals {
+				if received != env.signals {
 					t.Errorf("Ghostty received %d reload signals, want %d", received, env.signals)
 				}
 				if env.signals == 0 {
@@ -1150,6 +1136,54 @@ func TestCLIReloadsGhostty(t *testing.T) {
 			})
 		}
 	}
+}
+
+// TestCLIResetReloadsAgain pins that a reload missed after one reset can be had
+// by running reset again, when the override file has nothing left to clear.
+func TestCLIResetReloadsAgain(t *testing.T) {
+	bin := buildBinary(t)
+	stubDir := t.TempDir()
+	stubPs(t, stubDir)
+	standIn := filepath.Join(t.TempDir(), "ghostty")
+	copyTestBinary(t, standIn)
+	dir := t.TempDir()
+	configPath := writeChangeConfig(t, dir)
+	if err := os.WriteFile(filepath.Join(dir, "overrides"), []byte(overridesHeader), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	env := []string{"TERM_PROGRAM=ghostty", "TERM_PROGRAM_VERSION=1.2.0"}
+	out, received := runInStandIn(t, standIn, stubDir, dir, env, []string{bin, "--config", configPath, "reset"})
+
+	if want := "Cleared all overrides.\nAsked Ghostty to reload its config.\n"; out != want {
+		t.Errorf("output = %q, want %q", out, want)
+	}
+	if received != 1 {
+		t.Errorf("Ghostty received %d reload signals, want 1", received)
+	}
+}
+
+// runInStandIn runs args as a child of standIn, with dir as its HOME and env
+// added to its environment. It returns the output and how many reload signals
+// the stand-in received.
+func runInStandIn(t *testing.T, standIn, stubDir, dir string, env, args []string) (string, int) {
+	t.Helper()
+	report := filepath.Join(dir, "report")
+	cmd := exec.Command(standIn, args...)
+	cmd.Env = append([]string{
+		"HOME=" + dir,
+		"PATH=" + stubDir + ":/usr/bin:/bin",
+		standInReport + "=" + report,
+	}, env...)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %v\n%s", args, err, out)
+	}
+	data, err := os.ReadFile(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out), strings.Count(string(data), "\n")
 }
 
 // copyTestBinary copies the running test binary to path. Its new name is what
