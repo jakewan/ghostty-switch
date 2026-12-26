@@ -1,18 +1,30 @@
+# Must stay first: a recipe above this one becomes the default.
+
+# Show this list
+default:
+    @just --list
+
 # Build the binary
 build:
     @mkdir -p bin
     go build -o bin/ghostty-switch ./cmd/ghostty-switch
 
+# Renaming into place works even while an older copy is running.
+
 # Install to ~/.local/bin
 install: build
     @mkdir -p ~/.local/bin
-    @cp bin/ghostty-switch ~/.local/bin/
+    @cp bin/ghostty-switch ~/.local/bin/ghostty-switch.tmp && mv ~/.local/bin/ghostty-switch.tmp ~/.local/bin/ghostty-switch
     @echo "Installed to ~/.local/bin/ghostty-switch"
     @echo "(ensure ~/.local/bin is in your PATH)"
 
 # Run all tests
 test:
     go test -v ./...
+
+# Run all tests under the race detector
+test-race:
+    go test -race ./...
 
 # Run tests with coverage
 test-coverage:
@@ -23,9 +35,17 @@ test-coverage:
 lint:
     golangci-lint run ./...
 
-# Format code
+# Format code with the formatters .golangci.yml enables
 fmt:
-    gofmt -w .
+    golangci-lint fmt ./...
+
+# Tidy module dependencies
+tidy:
+    go mod tidy
+
+# Fail if go.mod or go.sum is not tidy
+tidy-check:
+    go mod tidy -diff
 
 # Clean build artifacts
 clean:
@@ -40,3 +60,14 @@ update-deps:
 # Verify dependencies
 verify:
     go mod verify
+
+# --bump because every version in mise.toml is exact: without it, mise compares
+# each pin with itself and always reports it as current.
+
+# Report tools with newer versions available
+toolchain-outdated:
+    mise outdated --bump --local
+
+# Install the git hooks
+hooks:
+    lefthook install

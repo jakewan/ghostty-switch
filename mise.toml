@@ -1,5 +1,12 @@
+# Record each tool's download URL and checksum in mise.lock. Run `mise lock` in
+# the same commit as any version change below.
+[settings]
+lockfile = true
+
 [tools]
-go = "1.25"
-"golangci-lint" = "2.9.0"
-just = "1.38.0"
-lefthook = "2.1.1"
+# go.mod names the same version, which is the one CI installs.
+go = "1.27.5"
+# ci.yml pins the same version.
+golangci-lint = "2.16.0"
+just = "1.60.0"
+lefthook = "2.3.3"

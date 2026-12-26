@@ -67,7 +67,7 @@ lefthook install
 
 **Tool versions managed by mise** (`mise.toml`):
 
-- Go 1.25+
+- Go 1.27.5+
 - golangci-lint 2+
 - just
 - lefthook 2.1+
