@@ -60,7 +60,7 @@ func (ct *CuratedThemes) IsSet() bool {
 func readCuratedFile(path string) ([]string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("opening curated themes: %w", err)
+		return nil, fmt.Errorf("reading curated themes: %w", err)
 	}
 
 	var themes []string

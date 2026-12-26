@@ -228,6 +228,14 @@ func TestMerge(t *testing.T) {
 	}
 }
 
+func TestReadNamesTheFailedRead(t *testing.T) {
+	// A directory opens but cannot be read as a file.
+	_, err := Read(t.TempDir())
+	if err == nil || !strings.HasPrefix(err.Error(), "reading override file: ") {
+		t.Errorf("error = %v, want one starting %q", err, "reading override file: ")
+	}
+}
+
 func readFile(t *testing.T, path string) string {
 	t.Helper()
 	data, err := os.ReadFile(path)

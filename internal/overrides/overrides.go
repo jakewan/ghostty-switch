@@ -34,7 +34,7 @@ func Read(path string) (map[string]string, error) {
 		return make(map[string]string), nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("opening override file: %w", err)
+		return nil, fmt.Errorf("reading override file: %w", err)
 	}
 
 	settings := make(map[string]string)
