@@ -65,12 +65,12 @@ lefthook install
 
 ## Development Environment
 
-**Tool versions managed by mise** (`mise.toml`):
+**Tools managed by mise**, each pinned to an exact version in `mise.toml`:
 
-- Go 1.27.5+
-- golangci-lint 2+
+- Go
+- golangci-lint
 - just
-- lefthook 2.1+
+- lefthook
 
 ## Key Design Decisions
 
