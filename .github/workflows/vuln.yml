@@ -15,9 +15,8 @@ on:
 permissions:
   contents: read
 
-# No cancel-in-progress: on main, a push would cancel the weekly scan.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+# No concurrency group: a newer run in the same group cancels one still waiting,
+# so a push to main could cancel the weekly scan.
 
 jobs:
   govulncheck:
