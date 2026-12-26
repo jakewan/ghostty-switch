@@ -9,7 +9,7 @@ pre-commit:
       # The formatters .golangci.yml enables, which `just lint` also checks.
       run: golangci-lint fmt {staged_files}
       stage_fixed: true
-      skip: merge
+      skip: [merge]
 
 # Pre-push - Lint, test, build
 pre-push:
@@ -18,12 +18,12 @@ pre-push:
     lint:
       glob: '**/*.go'
       run: golangci-lint run ./...
-      skip: merge
+      skip: [merge]
     test:
       glob: '**/*.go'
       run: go test -race ./...
-      skip: merge
+      skip: [merge]
     build:
       glob: '**/*.go'
       run: go build ./...
-      skip: merge
+      skip: [merge]
