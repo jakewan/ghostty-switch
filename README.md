@@ -10,6 +10,7 @@ ghostty-switch writes your selections to an override file, then asks the Ghostty
 - **Font switching** — pick from pre-configured font combos (family + size)
 - **Profile switching** — apply named profiles that set any combination of Ghostty settings
 - **Current settings** — display the active override file contents
+- **Reset** — clear every override and go back to your own Ghostty config
 
 ## Requirements
 
@@ -38,6 +39,7 @@ ghostty-switch font                 # Interactive font picker
 ghostty-switch profile <name>       # Apply a named profile
 ghostty-switch profile --list       # List available profiles
 ghostty-switch current              # Show current override file contents
+ghostty-switch reset                # Clear all overrides
 ```
 
 ### Global flags
@@ -107,7 +109,9 @@ To check the setup, run one of your profiles in Ghostty, such as `ghostty-switch
 
 ## How it works
 
-Each subcommand writes selected settings to the override file specified in your config. Every write replaces the entire file to prevent stale settings from accumulating.
+`theme`, `font` and `profile` write the selected settings to the override file specified in your config. Every write replaces the entire file to prevent stale settings from accumulating.
+
+`reset` removes every setting from the override file, so your own Ghostty config applies again. It leaves the file itself in place, because Ghostty reports an error for a missing file if your `config-file` line has no `?`.
 
 Ghostty doesn't watch its config files, so ghostty-switch then sends it the signal it reloads on (`SIGUSR2`). The reload covers every window, tab and split of the Ghostty you ran the command in, and applies any other pending edits to your Ghostty config too. Some settings, such as `background-opacity` on macOS, only change after Ghostty restarts, and a terminal whose font size you changed by hand keeps that size.
 

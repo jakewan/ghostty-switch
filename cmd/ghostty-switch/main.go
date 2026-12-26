@@ -28,6 +28,7 @@ var subcommands = map[string]subcommandHandler{
 	"theme":   runTheme,
 	"font":    runFont,
 	"current": runCurrent,
+	"reset":   runReset,
 }
 
 const usage = `Usage: ghostty-switch [--config PATH] <command> [options]
@@ -38,6 +39,7 @@ Commands:
   theme [--all]    Interactive theme picker (fzf)
   font             Interactive font picker (fzf)
   current          Show current override file contents
+  reset            Clear all overrides
 
 Global options, given before the command:
   --config PATH    Path to config file (default: $XDG_CONFIG_HOME/ghostty-switch/config.yml,
@@ -388,6 +390,36 @@ func printCurrent(w io.Writer, settings map[string]string) error {
 		}
 	}
 	return nil
+}
+
+func runReset(cfg *config.Config, args []string) {
+	fs := flag.NewFlagSet("reset", flag.ExitOnError)
+	parseFlags(fs, args)
+	rejectExtraArgs(fs, 0)
+
+	settings, err := overrides.Read(cfg.OverrideFile)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		os.Exit(1)
+	}
+
+	if len(settings) == 0 {
+		fmt.Println("No overrides currently set.")
+		return
+	}
+
+	// Empty the file rather than remove it. Ghostty reports an error for a
+	// config-file that doesn't exist unless its path starts with "?" (see
+	// loadRecursiveFiles in Ghostty's src/config/Config.zig), so removing it would
+	// give anyone without the "?" an error on every reload. Removing it would also
+	// break a symlink kept there.
+	if err := overrides.Write(cfg.OverrideFile, nil); err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		os.Exit(1)
+	}
+
+	fmt.Println("Cleared all overrides.")
+	reloadGhostty()
 }
 
 // reloadGhostty asks the Ghostty this command runs in to pick up a change that
