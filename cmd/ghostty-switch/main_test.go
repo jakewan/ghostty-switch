@@ -373,6 +373,32 @@ func TestCLIConfigFlagWithoutValue(t *testing.T) {
 	}
 }
 
+// TestCLIConfigFlagEmpty pins that an empty --config, as a script with an unset
+// variable passes, is not taken as a request for the default config.
+func TestCLIConfigFlagEmpty(t *testing.T) {
+	bin := buildBinary(t)
+	stubDir := stubFzf(t)
+
+	tests := []struct {
+		name string
+		args []string
+	}{
+		{"profile", []string{"--config", "", "profile", "dark"}},
+		{"with equals", []string{"--config=", "profile", "dark"}},
+		{"only spaces", []string{"--config", "  ", "profile", "dark"}},
+		{"theme", []string{"--config", "", "theme"}},
+		{"font", []string{"--config", "", "font"}},
+		{"current", []string{"--config", "", "current"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := runWithDefaultConfig(t, bin, stubDir, tt.args...)
+			got.assertRejected(t, 1, "error: --config was given an empty path\n")
+		})
+	}
+}
+
 func TestCLIConfigFlagSwallowsSubcommand(t *testing.T) {
 	bin := buildBinary(t)
 	// When "theme" (a valid subcommand name) follows --config, it is consumed
@@ -523,6 +549,7 @@ func TestCLIHelpAfterCommand(t *testing.T) {
 		{"profile", "dark", "--help"},
 		{"profile", "dark", "-h"},
 		{"profile", "--config", "path", "--help"},
+		{"--config", "", "profile", "--help"},
 		{"theme", "--help"},
 		{"theme", "extra", "--help"},
 		{"font", "--help"},

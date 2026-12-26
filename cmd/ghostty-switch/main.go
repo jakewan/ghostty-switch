@@ -94,6 +94,8 @@ func main() {
 		checkForMisplacedGlobalFlags(subcmd, options)
 	}
 
+	rejectEmptyConfigPath(globalFlags)
+
 	cfg, err := loadConfig(*configFlag)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
@@ -140,6 +142,19 @@ func checkForMisplacedGlobalFlags(subcmd string, args []string) {
 			}
 		}
 	}
+}
+
+// rejectEmptyConfigPath exits with an error if --config was given an empty value,
+// as a script with an unset variable gives it. loadConfig would take that for no
+// --config at all and use the default config.
+func rejectEmptyConfigPath(globalFlags *flag.FlagSet) {
+	globalFlags.Visit(func(f *flag.Flag) {
+		if f.Name == "config" && strings.TrimSpace(f.Value.String()) == "" {
+			fmt.Fprintln(os.Stderr, "error: --config was given an empty path")
+			fmt.Fprintln(os.Stderr, "Give it a path, or leave it out to use the default config.")
+			os.Exit(1)
+		}
+	})
 }
 
 func loadConfig(explicit string) (*config.Config, error) {
