@@ -59,7 +59,7 @@ override-file: ~/.config/ghostty/override
 curated-themes:
   - Catppuccin Mocha
   - Gruvbox Dark
-  - Tokyo Night
+  - TokyoNight
 
 # Optional: font combos for interactive selection
 fonts:
@@ -81,6 +81,27 @@ profiles:
     font-family: JetBrains Mono
     font-size: "20"
 ```
+
+### Connect it to Ghostty
+
+Add the override file to the end of your Ghostty config, using the same absolute or `~/` path as `override-file`:
+
+```
+config-file = ?~/.config/ghostty/override
+```
+
+Without this line, your selections are saved but Ghostty doesn't read them. The `?` keeps Ghostty from reporting an error while the file doesn't exist yet. If you have several `config-file` lines, put this one last, because later files win.
+
+Give `override-file` a file of its own, never your main Ghostty config: ghostty-switch replaces the whole file on every change.
+
+Ghostty reads its config from these places. Edit the one you already use:
+
+- **macOS default:** `~/Library/Application Support/com.mitchellh.ghostty/config.ghostty`
+- **Linux default, also read on macOS:** `$XDG_CONFIG_HOME/ghostty/config.ghostty`, or `~/.config/ghostty/config.ghostty` when that is unset
+
+Before Ghostty 1.3.0 the file is named `config`, which newer versions still read.
+
+To check the setup, run one of your profiles in Ghostty, such as `ghostty-switch profile presentation`. The change should appear, or appear once you press the shortcut it prints.
 
 ## How it works
 
