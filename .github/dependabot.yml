@@ -1,10 +1,20 @@
 version: 2
 updates:
+  # Minor and patch updates arrive as one PR per ecosystem. Major versions still
+  # arrive separately, because each needs its own look at what changed.
   - package-ecosystem: gomod
     directory: /
     schedule:
       interval: weekly
+    groups:
+      go-minor-and-patch:
+        update-types: [minor, patch]
+        patterns: ['*']
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    groups:
+      actions-minor-and-patch:
+        update-types: [minor, patch]
+        patterns: ['*']

@@ -53,14 +53,18 @@ clean:
     rm -rf bin/
     rm -f coverage.out
 
-# Update dependencies to latest versions
+# Update dependencies, and the tools go.mod pins, to latest versions
 update-deps:
-    go get -u ./...
+    go get -u ./... tool
     go mod tidy
 
 # Verify dependencies
 verify:
     go mod verify
+
+# Scan dependencies and the standard library for known vulnerabilities
+vuln:
+    go tool govulncheck ./...
 
 # --bump because every version in mise.toml is exact: without it, mise compares
 # each pin with itself and always reports it as current.
