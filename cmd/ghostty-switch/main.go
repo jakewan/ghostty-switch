@@ -4,6 +4,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"runtime"
@@ -274,17 +275,31 @@ func runCurrent(cfg *config.Config, _ []string) {
 		os.Exit(1)
 	}
 
+	if err := printCurrent(os.Stdout, settings); err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+// printCurrent prints settings to w, one per line, or a message when there are
+// none. It stops at the first failed write and returns the error.
+func printCurrent(w io.Writer, settings map[string]string) error {
 	if len(settings) == 0 {
-		fmt.Println("No overrides currently set.")
-		return
+		if _, err := fmt.Fprintln(w, "No overrides currently set."); err != nil {
+			return fmt.Errorf("printing current overrides: %w", err)
+		}
+		return nil
 	}
 
 	// Print in sorted order for deterministic output
 	keys := slices.Collect(maps.Keys(settings))
 	sort.Strings(keys)
 	for _, k := range keys {
-		fmt.Printf("%s = %s\n", k, settings[k])
+		if _, err := fmt.Fprintf(w, "%s = %s\n", k, settings[k]); err != nil {
+			return fmt.Errorf("printing current overrides: %w", err)
+		}
 	}
+	return nil
 }
 
 // reloadGhostty asks the Ghostty this command runs in to pick up a change that
