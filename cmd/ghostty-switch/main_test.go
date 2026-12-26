@@ -361,6 +361,163 @@ func TestCLIProfileApplyClearsListValuedKeys(t *testing.T) {
 	}
 }
 
+func TestCLIResetClearsOverrides(t *testing.T) {
+	bin := buildBinary(t)
+	dir := t.TempDir()
+	configPath := writeChangeConfig(t, dir)
+
+	if out, err := exec.Command(bin, "--config", configPath, "reset").CombinedOutput(); err != nil {
+		t.Fatalf("reset: %v\n%s", err, out)
+	}
+
+	data, err := os.ReadFile(filepath.Join(dir, "overrides"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != overridesHeader {
+		t.Errorf("override file = %q, want only the header", data)
+	}
+
+	out, err := exec.Command(bin, "--config", configPath, "current").CombinedOutput()
+	if err != nil {
+		t.Fatalf("current: %v\n%s", err, out)
+	}
+	if got, want := string(out), "No overrides currently set.\n"; got != want {
+		t.Errorf("current after reset = %q, want %q", got, want)
+	}
+}
+
+// TestCLIResetWhateverTheFileHolds pins that reset clears the file and sees to
+// the reload even when no override can be read from it. Ghostty may still be
+// showing overrides cleared earlier, and it applies a line such as a bare key
+// that this tool does not read as a setting.
+func TestCLIResetWhateverTheFileHolds(t *testing.T) {
+	bin := buildBinary(t)
+
+	tests := []struct {
+		name    string
+		missing bool
+		content string
+	}{
+		{name: "missing file", missing: true},
+		{name: "empty file"},
+		{name: "already reset", content: overridesHeader},
+		{name: "bare key", content: "background-blur\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			overridePath := filepath.Join(dir, "overrides")
+			configPath := writeTestConfig(t, dir, overridePath)
+			if !tt.missing {
+				if err := os.WriteFile(overridePath, []byte(tt.content), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			out, err := exec.Command(bin, "--config", configPath, "reset").CombinedOutput()
+			if err != nil {
+				t.Fatalf("reset: %v\n%s", err, out)
+			}
+			if got, want := string(out), "Cleared all overrides.\n"+platformHint()+"\n"; got != want {
+				t.Errorf("output = %q, want %q", got, want)
+			}
+
+			data, err := os.ReadFile(overridePath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(data) != overridesHeader {
+				t.Errorf("override file = %q, want only the header", data)
+			}
+		})
+	}
+}
+
+// TestCLIResetKeepsSymlink pins that an override file linked from elsewhere, as
+// dotfile managers do, is cleared through the link rather than unlinked.
+func TestCLIResetKeepsSymlink(t *testing.T) {
+	bin := buildBinary(t)
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target")
+	if err := os.WriteFile(target, []byte(overridesBefore), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "overrides")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+
+	if out, err := exec.Command(bin, "--config", writeTestConfig(t, dir, link), "reset").CombinedOutput(); err != nil {
+		t.Fatalf("reset: %v\n%s", err, out)
+	}
+
+	if got, err := os.Readlink(link); err != nil || got != target {
+		t.Errorf("override file links to %q (%v), want %q", got, err, target)
+	}
+	data, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != overridesHeader {
+		t.Errorf("link target = %q, want only the header", data)
+	}
+}
+
+func TestCLIResetReportsFailure(t *testing.T) {
+	bin := buildBinary(t)
+
+	tests := []struct {
+		name    string
+		prepare func(t *testing.T, overridePath string)
+	}{
+		{
+			name: "a directory",
+			prepare: func(t *testing.T, overridePath string) {
+				t.Helper()
+				if err := os.Mkdir(overridePath, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			},
+		},
+		{
+			name: "read-only file",
+			prepare: func(t *testing.T, overridePath string) {
+				t.Helper()
+				if os.Geteuid() == 0 {
+					t.Skip("root can write to a read-only file")
+				}
+				if err := os.WriteFile(overridePath, []byte(overridesBefore), 0o444); err != nil {
+					t.Fatal(err)
+				}
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			overridePath := filepath.Join(dir, "overrides")
+			tt.prepare(t, overridePath)
+
+			var stdout, stderr strings.Builder
+			cmd := exec.Command(bin, "--config", writeTestConfig(t, dir, overridePath), "reset")
+			cmd.Stdout, cmd.Stderr = &stdout, &stderr
+			err := cmd.Run()
+
+			var exitErr *exec.ExitError
+			if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 {
+				t.Errorf("run = %v, want exit status 1", err)
+			}
+			if want := "error: writing override file"; !strings.Contains(stderr.String(), want) {
+				t.Errorf("stderr = %q, want it to contain %q", stderr.String(), want)
+			}
+			if stdout.String() != "" {
+				t.Errorf("stdout = %q, want nothing", stdout.String())
+			}
+		})
+	}
+}
+
 func TestCLIConfigFlagWithoutValue(t *testing.T) {
 	bin := buildBinary(t)
 	cmd := exec.Command(bin, "--config")
@@ -389,6 +546,7 @@ func TestCLIConfigFlagEmpty(t *testing.T) {
 		{"theme", []string{"--config", "", "theme"}},
 		{"font", []string{"--config", "", "font"}},
 		{"current", []string{"--config", "", "current"}},
+		{"reset", []string{"--config", "", "reset"}},
 	}
 
 	for _, tt := range tests {
@@ -432,7 +590,7 @@ func TestCLIConfigSwallowsSubcommandWithTrailing(t *testing.T) {
 
 func TestCLIConfigSwallowsSubcommandAllNames(t *testing.T) {
 	bin := buildBinary(t)
-	for _, name := range []string{"theme", "profile", "font", "current"} {
+	for _, name := range []string{"theme", "profile", "font", "current", "reset"} {
 		t.Run(name, func(t *testing.T) {
 			cmd := exec.Command(bin, "--config", name)
 			out, err := cmd.CombinedOutput()
@@ -465,6 +623,8 @@ func TestCLIGlobalFlagAfterSubcommand(t *testing.T) {
 		{"theme, after an argument", []string{"theme", "extra", "--config", "path"}},
 		{"font, after an argument", []string{"font", "extra", "--config", "path"}},
 		{"current, after an argument", []string{"current", "extra", "--config", "path"}},
+		{"reset", []string{"reset", "--config", "path"}},
+		{"reset, after an argument", []string{"reset", "extra", "--config", "path"}},
 	}
 
 	for _, tt := range tests {
@@ -502,8 +662,10 @@ func TestCLIRejectsUnusedArguments(t *testing.T) {
 		{"theme, argument after --all", []string{"theme", "--all", "extra"}, 1, extra("extra", "theme")},
 		{"font", []string{"font", "extra"}, 1, extra("extra", "font")},
 		{"current", []string{"current", "extra"}, 1, extra("extra", "current")},
+		{"reset", []string{"reset", "extra"}, 1, extra("extra", "reset")},
 		{"font, unknown flag", []string{"font", "--bogus"}, 2, "flag provided but not defined: -bogus"},
 		{"current, unknown flag", []string{"current", "--bogus"}, 2, "flag provided but not defined: -bogus"},
+		{"reset, unknown flag", []string{"reset", "--bogus"}, 2, "flag provided but not defined: -bogus"},
 	}
 
 	for _, tt := range tests {
@@ -556,6 +718,7 @@ func TestCLIBareDashesAreNotAnArgument(t *testing.T) {
 		{[]string{"theme", "--"}, "Theme set to: Nord"},
 		{[]string{"font", "--"}, "Font set to: JetBrains Mono 14pt"},
 		{[]string{"current", "--"}, "theme = Before"},
+		{[]string{"reset", "--"}, "Cleared all overrides."},
 	}
 
 	for _, tt := range tests {
@@ -591,6 +754,8 @@ func TestCLIHelpAfterCommand(t *testing.T) {
 		{"theme", "extra", "--help"},
 		{"font", "--help"},
 		{"current", "--help"},
+		{"reset", "--help"},
+		{"reset", "extra", "--help"},
 	}
 
 	for _, args := range tests {
@@ -620,9 +785,11 @@ func TestCLIHelpAfterCommand(t *testing.T) {
 	}
 }
 
-// overridesBefore is what the override file holds before runWithDefaultConfig
-// runs a command.
+// overridesBefore is what the override file holds after writeChangeConfig.
 const overridesBefore = "theme = Before\n"
+
+// overridesHeader is what the override file holds after a reset.
+const overridesHeader = "# Managed by ghostty-switch — do not edit manually\n"
 
 type cliResult struct {
 	stdout, stderr string
@@ -643,9 +810,6 @@ func runWithDefaultConfig(t *testing.T, bin, pathDir string, args ...string) cli
 	}
 	writeChangeConfig(t, configDir)
 	overridePath := filepath.Join(configDir, "overrides")
-	if err := os.WriteFile(overridePath, []byte(overridesBefore), 0o644); err != nil {
-		t.Fatal(err)
-	}
 
 	var stdout, stderr strings.Builder
 	cmd := exec.Command(bin, args...)
@@ -821,20 +985,23 @@ func TestCLIIgnoresApplicationSupportConfig(t *testing.T) {
 }
 
 // changeCommands lists every command that writes the override file, with the
-// line it prints and what it writes.
+// line it prints and the settings it leaves below the header, starting from
+// overridesBefore.
 var changeCommands = []struct {
-	name    string
-	args    []string
-	applied string
-	setting string
+	name     string
+	args     []string
+	applied  string
+	settings string
 }{
-	{"profile", []string{"profile", "dark"}, "Applied profile: dark", "theme = Nord"},
-	{"theme", []string{"theme"}, "Theme set to: Nord", "theme = Nord"},
-	{"font", []string{"font"}, "Font set to: JetBrains Mono 14pt", "font-family = JetBrains Mono\nfont-size = 14\n"},
+	{"profile", []string{"profile", "dark"}, "Applied profile: dark", "theme = Nord\n"},
+	{"theme", []string{"theme"}, "Theme set to: Nord", "theme = Nord\n"},
+	{"font", []string{"font"}, "Font set to: JetBrains Mono 14pt", "font-family =\nfont-family = JetBrains Mono\nfont-size = 14\ntheme = Before\n"},
+	{"reset", []string{"reset"}, "Cleared all overrides.", ""},
 }
 
 // writeChangeConfig writes a config that every entry in changeCommands works
-// with, whose override file is dir/overrides, and returns its path.
+// with, and returns its path. Its override file is dir/overrides, which starts
+// out holding overridesBefore.
 func writeChangeConfig(t *testing.T, dir string) string {
 	t.Helper()
 	configPath := filepath.Join(dir, "config.yml")
@@ -843,6 +1010,9 @@ func writeChangeConfig(t *testing.T, dir string) string {
 		"fonts:\n  - name: JetBrains\n    family: JetBrains Mono\n    size: 14\n" +
 		"profiles:\n  dark:\n    theme: Nord\n"
 	if err := os.WriteFile(configPath, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "overrides"), []byte(overridesBefore), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	return configPath
@@ -945,26 +1115,12 @@ func TestCLIReloadsGhostty(t *testing.T) {
 			t.Run(env.name+"/"+tt.name, func(t *testing.T) {
 				t.Parallel()
 				dir := t.TempDir()
-				report := filepath.Join(dir, "report")
-				cmd := exec.Command(standIn, append([]string{bin, "--config", writeChangeConfig(t, dir)}, tt.args...)...)
-				cmd.Env = append([]string{
-					"HOME=" + dir,
-					"PATH=" + stubDir + ":/usr/bin:/bin",
-					standInReport + "=" + report,
-				}, env.env...)
-				out, err := cmd.CombinedOutput()
-				if err != nil {
-					t.Fatalf("%s: %v\n%s", tt.name, err, out)
+				args := append([]string{bin, "--config", writeChangeConfig(t, dir)}, tt.args...)
+				out, received := runInStandIn(t, standIn, stubDir, dir, env.env, args)
+				if want := tt.applied + "\n" + env.message + "\n"; out != want {
+					t.Errorf("output = %q, want %q", out, want)
 				}
-				if got, want := string(out), tt.applied+"\n"+env.message+"\n"; got != want {
-					t.Errorf("output = %q, want %q", got, want)
-				}
-
-				data, err := os.ReadFile(report)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if received := strings.Count(string(data), "\n"); received != env.signals {
+				if received != env.signals {
 					t.Errorf("Ghostty received %d reload signals, want %d", received, env.signals)
 				}
 				if env.signals == 0 {
@@ -974,12 +1130,60 @@ func TestCLIReloadsGhostty(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if !strings.Contains(string(saved), tt.setting) {
-					t.Errorf("override file held %q before Ghostty was signaled, want it to contain %q", saved, tt.setting)
+				if want := overridesHeader + tt.settings; string(saved) != want {
+					t.Errorf("override file held %q before Ghostty was signaled, want %q", saved, want)
 				}
 			})
 		}
 	}
+}
+
+// TestCLIResetReloadsAgain pins that a reload missed after one reset can be had
+// by running reset again, when the override file has nothing left to clear.
+func TestCLIResetReloadsAgain(t *testing.T) {
+	bin := buildBinary(t)
+	stubDir := t.TempDir()
+	stubPs(t, stubDir)
+	standIn := filepath.Join(t.TempDir(), "ghostty")
+	copyTestBinary(t, standIn)
+	dir := t.TempDir()
+	configPath := writeChangeConfig(t, dir)
+	if err := os.WriteFile(filepath.Join(dir, "overrides"), []byte(overridesHeader), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	env := []string{"TERM_PROGRAM=ghostty", "TERM_PROGRAM_VERSION=1.2.0"}
+	out, received := runInStandIn(t, standIn, stubDir, dir, env, []string{bin, "--config", configPath, "reset"})
+
+	if want := "Cleared all overrides.\nAsked Ghostty to reload its config.\n"; out != want {
+		t.Errorf("output = %q, want %q", out, want)
+	}
+	if received != 1 {
+		t.Errorf("Ghostty received %d reload signals, want 1", received)
+	}
+}
+
+// runInStandIn runs args as a child of standIn, with dir as its HOME and env
+// added to its environment. It returns the output and how many reload signals
+// the stand-in received.
+func runInStandIn(t *testing.T, standIn, stubDir, dir string, env, args []string) (string, int) {
+	t.Helper()
+	report := filepath.Join(dir, "report")
+	cmd := exec.Command(standIn, args...)
+	cmd.Env = append([]string{
+		"HOME=" + dir,
+		"PATH=" + stubDir + ":/usr/bin:/bin",
+		standInReport + "=" + report,
+	}, env...)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %v\n%s", args, err, out)
+	}
+	data, err := os.ReadFile(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out), strings.Count(string(data), "\n")
 }
 
 // copyTestBinary copies the running test binary to path. Its new name is what
