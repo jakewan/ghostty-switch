@@ -373,6 +373,32 @@ func TestCLIConfigFlagWithoutValue(t *testing.T) {
 	}
 }
 
+// TestCLIConfigFlagEmpty pins that an empty --config, as a script with an unset
+// variable passes, is not taken as a request for the default config.
+func TestCLIConfigFlagEmpty(t *testing.T) {
+	bin := buildBinary(t)
+	stubDir := stubFzf(t)
+
+	tests := []struct {
+		name string
+		args []string
+	}{
+		{"profile", []string{"--config", "", "profile", "dark"}},
+		{"with equals", []string{"--config=", "profile", "dark"}},
+		{"only spaces", []string{"--config", "  ", "profile", "dark"}},
+		{"theme", []string{"--config", "", "theme"}},
+		{"font", []string{"--config", "", "font"}},
+		{"current", []string{"--config", "", "current"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := runWithDefaultConfig(t, bin, stubDir, tt.args...)
+			got.assertRejected(t, 1, "error: --config was given an empty path\n")
+		})
+	}
+}
+
 func TestCLIConfigFlagSwallowsSubcommand(t *testing.T) {
 	bin := buildBinary(t)
 	// When "theme" (a valid subcommand name) follows --config, it is consumed
@@ -423,6 +449,7 @@ func TestCLIConfigSwallowsSubcommandAllNames(t *testing.T) {
 
 func TestCLIGlobalFlagAfterSubcommand(t *testing.T) {
 	bin := buildBinary(t)
+	stubDir := stubFzf(t)
 
 	tests := []struct {
 		name string
@@ -432,20 +459,226 @@ func TestCLIGlobalFlagAfterSubcommand(t *testing.T) {
 		{"single-dash", []string{"profile", "-config", "path"}},
 		{"double-dash-equals", []string{"profile", "--config=path"}},
 		{"single-dash-equals", []string{"profile", "-config=path"}},
+		{"after a profile name", []string{"profile", "dark", "--config", "path"}},
+		{"after a profile name, with equals", []string{"profile", "dark", "--config=path"}},
+		{"after another flag", []string{"profile", "--list", "--config", "path"}},
+		{"theme, after an argument", []string{"theme", "extra", "--config", "path"}},
+		{"font, after an argument", []string{"font", "extra", "--config", "path"}},
+		{"current, after an argument", []string{"current", "extra", "--config", "path"}},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cmd := exec.Command(bin, tt.args...)
-			out, err := cmd.CombinedOutput()
-			if err == nil {
-				t.Fatal("expected non-zero exit when global flag appears after subcommand")
-			}
-			output := string(out)
-			if !strings.Contains(output, "must appear before") {
-				t.Errorf("expected misplaced-flag warning, got: %s", output)
+			got := runWithDefaultConfig(t, bin, stubDir, tt.args...)
+			got.assertRejected(t, 1, "must appear before")
+		})
+	}
+}
+
+// TestCLIRejectsUnusedArguments pins that a command given something it can't use
+// says so and changes nothing, rather than acting on the part it understood.
+func TestCLIRejectsUnusedArguments(t *testing.T) {
+	bin := buildBinary(t)
+	stubDir := stubFzf(t)
+
+	extra := func(arg, command string) string {
+		return fmt.Sprintf("error: unexpected argument %q for %q\nRun \"ghostty-switch --help\" for usage.\n", arg, command)
+	}
+
+	tests := []struct {
+		name     string
+		args     []string
+		exitCode int
+		stderr   string
+	}{
+		{"profile, second name", []string{"profile", "dark", "extra"}, 1, extra("extra", "profile")},
+		{"profile, flag after the name", []string{"profile", "dark", "--list"}, 1, extra("--list", "profile")},
+		{"profile, name after --list", []string{"profile", "--list", "dark"}, 1, extra("dark", "profile")},
+		{"profile, --config after a bare --", []string{"profile", "dark", "--", "--config"}, 1, extra("--config", "profile")},
+		{"profile, second bare --", []string{"profile", "dark", "--", "--"}, 1, extra("--", "profile")},
+		{"profile, name after --list and a bare --", []string{"profile", "--list", "--", "dark"}, 1, extra("dark", "profile")},
+		{"theme", []string{"theme", "extra"}, 1, extra("extra", "theme")},
+		{"theme, flag after the argument", []string{"theme", "extra", "--all"}, 1, extra("extra", "theme")},
+		{"theme, argument after --all", []string{"theme", "--all", "extra"}, 1, extra("extra", "theme")},
+		{"font", []string{"font", "extra"}, 1, extra("extra", "font")},
+		{"current", []string{"current", "extra"}, 1, extra("extra", "current")},
+		{"font, unknown flag", []string{"font", "--bogus"}, 2, "flag provided but not defined: -bogus"},
+		{"current, unknown flag", []string{"current", "--bogus"}, 2, "flag provided but not defined: -bogus"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := runWithDefaultConfig(t, bin, stubDir, tt.args...)
+			got.assertRejected(t, tt.exitCode, tt.stderr)
+		})
+	}
+}
+
+// TestCLIRejectsUnusedArgumentsWithoutFzf pins that a typing mistake is reported
+// as one even when the picker could not have run.
+func TestCLIRejectsUnusedArgumentsWithoutFzf(t *testing.T) {
+	bin := buildBinary(t)
+	for _, command := range []string{"theme", "font"} {
+		t.Run(command, func(t *testing.T) {
+			got := runWithDefaultConfig(t, bin, t.TempDir(), command, "extra")
+			got.assertRejected(t, 1, "unexpected argument")
+		})
+	}
+}
+
+// TestCLIBareDashesEndOptions pins that what follows a bare -- is a plain
+// argument, even when it looks like an option.
+func TestCLIBareDashesEndOptions(t *testing.T) {
+	bin := buildBinary(t)
+	for _, name := range []string{"--config", "--help"} {
+		t.Run(name, func(t *testing.T) {
+			got := runWithDefaultConfig(t, bin, t.TempDir(), "profile", "--", name)
+			got.assertRejected(t, 1, fmt.Sprintf("unknown profile %q", name))
+		})
+	}
+}
+
+// TestCLIBareDashesAreNotAnArgument pins that a bare -- only marks where options
+// end, so a command that is otherwise valid still works with one. One before the
+// command ends the global options and leaves the command's own alone.
+func TestCLIBareDashesAreNotAnArgument(t *testing.T) {
+	bin := buildBinary(t)
+	stubDir := stubFzf(t)
+
+	tests := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"profile", "dark", "--"}, "Applied profile: dark"},
+		{[]string{"profile", "--", "dark"}, "Applied profile: dark"},
+		{[]string{"profile", "--list", "--"}, "dark  theme=Nord"},
+		{[]string{"--", "profile", "--list"}, "dark  theme=Nord"},
+		{[]string{"theme", "--"}, "Theme set to: Nord"},
+		{[]string{"font", "--"}, "Font set to: JetBrains Mono 14pt"},
+		{[]string{"current", "--"}, "theme = Before"},
+	}
+
+	for _, tt := range tests {
+		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
+			got := runWithDefaultConfig(t, bin, stubDir, tt.args...)
+			if got.exitCode != 0 || !strings.HasPrefix(got.stdout, tt.want+"\n") || got.stderr != "" {
+				t.Errorf("exit %d, stdout %q, stderr %q; want exit 0 and stdout starting %q", got.exitCode, got.stdout, got.stderr, tt.want)
 			}
 		})
+	}
+}
+
+// TestCLIHelpAfterCommand pins that asking for help never runs the command,
+// whatever else is on the line, and works before a config exists.
+func TestCLIHelpAfterCommand(t *testing.T) {
+	bin := buildBinary(t)
+	stubDir := stubFzf(t)
+
+	tests := [][]string{
+		{"profile", "--help"},
+		{"profile", "-h"},
+		{"profile", "-help"},
+		{"profile", "dark", "--help"},
+		{"profile", "dark", "-h"},
+		{"profile", "--config", "path", "--help"},
+		{"--config", "", "profile", "--help"},
+		{"--config=theme", "current", "--help"},
+		{"--config", "theme", "profile", "dark", "--help"},
+		{"--config", "theme", "help"},
+		{"profile", "--help=true"},
+		{"profile", "dark", "-h=true"},
+		{"theme", "--help"},
+		{"theme", "extra", "--help"},
+		{"font", "--help"},
+		{"current", "--help"},
+	}
+
+	for _, args := range tests {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			got := runWithDefaultConfig(t, bin, stubDir, args...)
+			if got.exitCode != 0 || got.stdout != usage || got.stderr != "" {
+				t.Errorf("exit %d, stdout %q, stderr %q; want exit 0 and only the usage text on stdout", got.exitCode, got.stdout, got.stderr)
+			}
+			if got.overrides != overridesBefore {
+				t.Errorf("override file changed to %q", got.overrides)
+			}
+		})
+	}
+
+	for _, help := range []string{"--help", "--help=true"} {
+		t.Run("without a config, "+help, func(t *testing.T) {
+			cmd := exec.Command(bin, "profile", "dark", help)
+			cmd.Env = []string{"HOME=" + t.TempDir()}
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("profile dark %s: %v\n%s", help, err, out)
+			}
+			if string(out) != usage {
+				t.Errorf("output = %q, want the usage text", out)
+			}
+		})
+	}
+}
+
+// overridesBefore is what the override file holds before runWithDefaultConfig
+// runs a command.
+const overridesBefore = "theme = Before\n"
+
+type cliResult struct {
+	stdout, stderr string
+	exitCode       int
+	overrides      string
+}
+
+// runWithDefaultConfig runs bin with a scratch HOME whose default config is the
+// one writeChangeConfig writes. The commands these tests give it would change
+// settings if they were wrongly accepted, so nothing from the developer's own
+// environment is passed on.
+func runWithDefaultConfig(t *testing.T, bin, pathDir string, args ...string) cliResult {
+	t.Helper()
+	home := t.TempDir()
+	configDir := filepath.Join(home, ".config", "ghostty-switch")
+	if err := os.MkdirAll(configDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeChangeConfig(t, configDir)
+	overridePath := filepath.Join(configDir, "overrides")
+	if err := os.WriteFile(overridePath, []byte(overridesBefore), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout, stderr strings.Builder
+	cmd := exec.Command(bin, args...)
+	cmd.Dir = home
+	cmd.Env = []string{"HOME=" + home, "PATH=" + pathDir}
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	var exitErr *exec.ExitError
+	if err := cmd.Run(); err != nil && !errors.As(err, &exitErr) {
+		t.Fatal(err)
+	}
+
+	after, err := os.ReadFile(overridePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cliResult{stdout.String(), stderr.String(), cmd.ProcessState.ExitCode(), string(after)}
+}
+
+// assertRejected checks that the command failed with exitCode and wantStderr,
+// and did nothing else.
+func (r cliResult) assertRejected(t *testing.T, exitCode int, wantStderr string) {
+	t.Helper()
+	if r.exitCode != exitCode {
+		t.Errorf("exit status = %d, want %d", r.exitCode, exitCode)
+	}
+	if !strings.Contains(r.stderr, wantStderr) {
+		t.Errorf("stderr = %q, want it to contain %q", r.stderr, wantStderr)
+	}
+	if r.stdout != "" {
+		t.Errorf("stdout = %q, want nothing", r.stdout)
+	}
+	if r.overrides != overridesBefore {
+		t.Errorf("override file changed to %q", r.overrides)
 	}
 }
 

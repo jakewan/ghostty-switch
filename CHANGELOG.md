@@ -26,3 +26,6 @@ There are no releases yet, so a change reaches people when it lands on `main`, a
 - On macOS, the shortcut printed for reloading by hand uses Cmd, as Ghostty does there, instead of Ctrl. (#29)
 - `profile --list` reports an error and exits with status 1 when its output can't be written, instead of reporting success. (#33)
 - `current` does the same when its output can't be written. (#36)
+- A command given an argument it doesn't use reports an error and changes nothing, instead of ignoring it. This includes `--config` after another argument, as in `profile <name> --config <path>`, which used the default config. Remove any stray arguments from scripts, and quote profile names that contain spaces. (#39)
+- `--help` after a command shows the usage text and does nothing else, even with other arguments beside it. `profile <name> --help` used to apply the profile. (#39)
+- An empty `--config` value, as a script with an unset variable passes, reports an error instead of using the default config. (#39)

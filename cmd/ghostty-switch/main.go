@@ -30,7 +30,7 @@ var subcommands = map[string]subcommandHandler{
 	"current": runCurrent,
 }
 
-const usage = `Usage: ghostty-switch <command> [options]
+const usage = `Usage: ghostty-switch [--config PATH] <command> [options]
 
 Commands:
   profile <name>   Apply a named profile
@@ -39,7 +39,7 @@ Commands:
   font             Interactive font picker (fzf)
   current          Show current override file contents
 
-Options:
+Global options, given before the command:
   --config PATH    Path to config file (default: $XDG_CONFIG_HOME/ghostty-switch/config.yml,
                    or ~/.config/ghostty-switch/config.yml when that is unset or not absolute)
 `
@@ -58,6 +58,15 @@ func main() {
 		os.Exit(1)
 	}
 
+	remaining := globalFlags.Args()
+
+	// Asking for help wins over any mistake but a global flag that did not parse,
+	// so look for it before checking or loading anything else.
+	if asksForHelp(remaining) {
+		fmt.Print(usage)
+		return
+	}
+
 	// Detect when --config swallows a subcommand name as its value
 	if _, ok := subcommands[*configFlag]; *configFlag != "" && ok {
 		fmt.Fprintf(os.Stderr, "error: --config value %q looks like a subcommand — did you forget the config path?\n", *configFlag)
@@ -65,7 +74,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	remaining := globalFlags.Args()
 	if len(remaining) < 1 {
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(1)
@@ -74,18 +82,13 @@ func main() {
 	subcmd := remaining[0]
 	subcmdArgs := remaining[1:]
 
-	// Handle help before loading config
-	switch subcmd {
-	case "-h", "--help", "help":
-		fmt.Print(usage)
-		return
-	}
-
 	// Only check for misplaced global flags on recognized subcommands,
 	// so unknown commands still get the "unknown command" error.
 	if _, ok := subcommands[subcmd]; ok {
-		checkForMisplacedGlobalFlags(subcmd, subcmdArgs)
+		checkForMisplacedGlobalFlags(subcmd, beforeBareDashes(subcmdArgs))
 	}
+
+	rejectEmptyConfigPath(globalFlags)
 
 	cfg, err := loadConfig(*configFlag)
 	if err != nil {
@@ -99,9 +102,62 @@ func main() {
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(1)
 	}
-	handler(cfg, subcmdArgs)
+	handler(cfg, dropLateBareDashes(subcmdArgs))
 }
 
+// beforeBareDashes returns the args that can be options: those before a bare --,
+// which marks everything after it as a plain argument. Any of them that looks like
+// an option is one while no subcommand has a flag that takes a value.
+func beforeBareDashes(args []string) []string {
+	if i := slices.Index(args, "--"); i >= 0 {
+		return args[:i]
+	}
+	return args
+}
+
+// dropLateBareDashes removes a bare -- that follows a plain argument. The flag
+// package has stopped looking for flags by then, so it would leave the -- to be
+// taken for an argument itself.
+func dropLateBareDashes(args []string) []string {
+	options := beforeBareDashes(args)
+	if len(options) == len(args) || !slices.ContainsFunc(options, isPlainArg) {
+		return args
+	}
+	return slices.Concat(options, args[len(options)+1:])
+}
+
+// isPlainArg reports whether the flag package stops at arg instead of parsing it
+// as a flag.
+func isPlainArg(arg string) bool {
+	return len(arg) < 2 || arg[0] != '-'
+}
+
+// asksForHelp reports whether args, a subcommand and what follows it, ask for
+// help. An unknown subcommand doesn't count, so that it is reported as unknown.
+func asksForHelp(args []string) bool {
+	if len(args) == 0 {
+		return false
+	}
+	if args[0] == "help" || isHelpFlag(args[0]) {
+		return true
+	}
+	_, known := subcommands[args[0]]
+	return known && slices.ContainsFunc(beforeBareDashes(args[1:]), isHelpFlag)
+}
+
+// isHelpFlag accepts what the flag package takes for a request for help, which
+// includes one with a value, whatever the value is.
+func isHelpFlag(arg string) bool {
+	name, _, _ := strings.Cut(arg, "=")
+	switch name {
+	case "-h", "--h", "-help", "--help":
+		return true
+	}
+	return false
+}
+
+// checkForMisplacedGlobalFlags exits with a hint if a global flag is anywhere in
+// args.
 func checkForMisplacedGlobalFlags(subcmd string, args []string) {
 	globalFlagNames := []string{"--config", "-config"}
 	for _, arg := range args {
@@ -112,12 +168,20 @@ func checkForMisplacedGlobalFlags(subcmd string, args []string) {
 				os.Exit(1)
 			}
 		}
-		// Stop scanning at the first non-flag argument to avoid false
-		// positives from subcommand positional args.
-		if !strings.HasPrefix(arg, "-") {
-			break
-		}
 	}
+}
+
+// rejectEmptyConfigPath exits with an error if --config was given an empty value,
+// as a script with an unset variable gives it. loadConfig would take that for no
+// --config at all and use the default config.
+func rejectEmptyConfigPath(globalFlags *flag.FlagSet) {
+	globalFlags.Visit(func(f *flag.Flag) {
+		if f.Name == "config" && strings.TrimSpace(f.Value.String()) == "" {
+			fmt.Fprintln(os.Stderr, "error: --config was given an empty path")
+			fmt.Fprintln(os.Stderr, "Give it a path, or leave it out to use the default config.")
+			os.Exit(1)
+		}
+	})
 }
 
 func loadConfig(explicit string) (*config.Config, error) {
@@ -142,12 +206,25 @@ func parseFlags(fs *flag.FlagSet, args []string) {
 	}
 }
 
+// rejectExtraArgs exits with an error if fs was left with more than allowed
+// arguments. Flag parsing stops at the first plain argument, so a flag after one
+// is caught here too.
+func rejectExtraArgs(fs *flag.FlagSet, allowed int) {
+	if fs.NArg() <= allowed {
+		return
+	}
+	fmt.Fprintf(os.Stderr, "error: unexpected argument %q for %q\n", fs.Arg(allowed), fs.Name())
+	fmt.Fprintln(os.Stderr, `Run "ghostty-switch --help" for usage.`)
+	os.Exit(1)
+}
+
 func runProfile(cfg *config.Config, args []string) {
 	fs := flag.NewFlagSet("profile", flag.ExitOnError)
 	listFlag := fs.Bool("list", false, "list available profiles")
 	parseFlags(fs, args)
 
 	if *listFlag {
+		rejectExtraArgs(fs, 0)
 		if err := profile.List(cfg.Profiles, os.Stdout); err != nil {
 			fmt.Fprintf(os.Stderr, "error: %v\n", err)
 			os.Exit(1)
@@ -160,6 +237,8 @@ func runProfile(cfg *config.Config, args []string) {
 		fmt.Fprintln(os.Stderr, "Usage: ghostty-switch profile <name> | --list")
 		os.Exit(1)
 	}
+
+	rejectExtraArgs(fs, 1)
 
 	name := positional[0]
 	settings, ok := cfg.Profiles[name]
@@ -182,14 +261,15 @@ func runProfile(cfg *config.Config, args []string) {
 }
 
 func runTheme(cfg *config.Config, args []string) {
+	fs := flag.NewFlagSet("theme", flag.ExitOnError)
+	allFlag := fs.Bool("all", false, "browse all Ghostty themes")
+	parseFlags(fs, args)
+	rejectExtraArgs(fs, 0)
+
 	if err := fzf.RequireBinary(); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
 	}
-
-	fs := flag.NewFlagSet("theme", flag.ExitOnError)
-	allFlag := fs.Bool("all", false, "browse all Ghostty themes")
-	parseFlags(fs, args)
 
 	var themes []string
 	if !*allFlag {
@@ -233,7 +313,11 @@ func runTheme(cfg *config.Config, args []string) {
 	reloadGhostty()
 }
 
-func runFont(cfg *config.Config, _ []string) {
+func runFont(cfg *config.Config, args []string) {
+	fs := flag.NewFlagSet("font", flag.ExitOnError)
+	parseFlags(fs, args)
+	rejectExtraArgs(fs, 0)
+
 	if err := fzf.RequireBinary(); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
@@ -268,7 +352,11 @@ func runFont(cfg *config.Config, _ []string) {
 	reloadGhostty()
 }
 
-func runCurrent(cfg *config.Config, _ []string) {
+func runCurrent(cfg *config.Config, args []string) {
+	fs := flag.NewFlagSet("current", flag.ExitOnError)
+	parseFlags(fs, args)
+	rejectExtraArgs(fs, 0)
+
 	settings, err := overrides.Read(cfg.OverrideFile)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
