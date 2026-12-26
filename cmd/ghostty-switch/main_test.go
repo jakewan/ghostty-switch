@@ -387,9 +387,11 @@ func TestCLIResetClearsOverrides(t *testing.T) {
 	}
 }
 
-// TestCLIResetWithNothingSet pins that reset is safe to repeat: it succeeds,
-// leaves the override file alone, and does not mention reloading.
-func TestCLIResetWithNothingSet(t *testing.T) {
+// TestCLIResetWhateverTheFileHolds pins that reset clears the file and sees to
+// the reload even when no override can be read from it. Ghostty may still be
+// showing overrides cleared earlier, and it applies a line such as a bare key
+// that this tool does not read as a setting.
+func TestCLIResetWhateverTheFileHolds(t *testing.T) {
 	bin := buildBinary(t)
 
 	tests := []struct {
@@ -399,7 +401,8 @@ func TestCLIResetWithNothingSet(t *testing.T) {
 	}{
 		{name: "missing file", missing: true},
 		{name: "empty file"},
-		{name: "header only", content: overridesHeader},
+		{name: "already reset", content: overridesHeader},
+		{name: "bare key", content: "background-blur\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -416,22 +419,16 @@ func TestCLIResetWithNothingSet(t *testing.T) {
 			if err != nil {
 				t.Fatalf("reset: %v\n%s", err, out)
 			}
-			if got, want := string(out), "No overrides currently set.\n"; got != want {
+			if got, want := string(out), "Cleared all overrides.\n"+platformHint()+"\n"; got != want {
 				t.Errorf("output = %q, want %q", got, want)
 			}
 
 			data, err := os.ReadFile(overridePath)
-			if tt.missing {
-				if !errors.Is(err, os.ErrNotExist) {
-					t.Errorf("reading override file = %v, want it still missing", err)
-				}
-				return
-			}
 			if err != nil {
 				t.Fatal(err)
 			}
-			if string(data) != tt.content {
-				t.Errorf("override file = %q, want it unchanged as %q", data, tt.content)
+			if string(data) != overridesHeader {
+				t.Errorf("override file = %q, want only the header", data)
 			}
 		})
 	}
@@ -473,20 +470,18 @@ func TestCLIResetReportsFailure(t *testing.T) {
 	tests := []struct {
 		name    string
 		prepare func(t *testing.T, overridePath string)
-		want    string
 	}{
 		{
-			name: "unreadable",
+			name: "a directory",
 			prepare: func(t *testing.T, overridePath string) {
 				t.Helper()
 				if err := os.Mkdir(overridePath, 0o755); err != nil {
 					t.Fatal(err)
 				}
 			},
-			want: "error: reading override file",
 		},
 		{
-			name: "unwritable",
+			name: "read-only file",
 			prepare: func(t *testing.T, overridePath string) {
 				t.Helper()
 				if os.Geteuid() == 0 {
@@ -496,7 +491,6 @@ func TestCLIResetReportsFailure(t *testing.T) {
 					t.Fatal(err)
 				}
 			},
-			want: "error: writing override file",
 		},
 	}
 	for _, tt := range tests {
@@ -514,8 +508,8 @@ func TestCLIResetReportsFailure(t *testing.T) {
 			if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 {
 				t.Errorf("run = %v, want exit status 1", err)
 			}
-			if !strings.Contains(stderr.String(), tt.want) {
-				t.Errorf("stderr = %q, want it to contain %q", stderr.String(), tt.want)
+			if want := "error: writing override file"; !strings.Contains(stderr.String(), want) {
+				t.Errorf("stderr = %q, want it to contain %q", stderr.String(), want)
 			}
 			if stdout.String() != "" {
 				t.Errorf("stdout = %q, want nothing", stdout.String())

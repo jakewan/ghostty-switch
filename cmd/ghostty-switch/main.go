@@ -397,17 +397,10 @@ func runReset(cfg *config.Config, args []string) {
 	parseFlags(fs, args)
 	rejectExtraArgs(fs, 0)
 
-	settings, err := overrides.Read(cfg.OverrideFile)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "error: %v\n", err)
-		os.Exit(1)
-	}
-
-	if len(settings) == 0 {
-		fmt.Println("No overrides currently set.")
-		return
-	}
-
+	// Clear and reload without checking whether anything is set. The file can't
+	// answer that: Ghostty may not have reloaded since an earlier reset, and it
+	// applies lines that overrides.Read skips, such as a bare key.
+	//
 	// Empty the file rather than remove it. Ghostty reports an error for a
 	// config-file that doesn't exist unless its path starts with "?" (see
 	// loadRecursiveFiles in Ghostty's src/config/Config.zig), so removing it would
