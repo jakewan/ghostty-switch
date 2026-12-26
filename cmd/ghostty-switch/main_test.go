@@ -200,6 +200,30 @@ func TestCLICurrentSorted(t *testing.T) {
 	}
 }
 
+func TestCLICurrentReportsWriteFailure(t *testing.T) {
+	bin := buildBinary(t)
+
+	tests := []struct {
+		name      string
+		overrides string
+	}{
+		{name: "settings present", overrides: "font-size = 14\ntheme = Nord\n"},
+		{name: "no overrides set"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			overridePath := filepath.Join(dir, "overrides")
+			configPath := writeTestConfig(t, dir, overridePath)
+			if err := os.WriteFile(overridePath, []byte(tt.overrides), 0o644); err != nil {
+				t.Fatal(err)
+			}
+
+			assertReportsWriteFailure(t, "error: printing current overrides", bin, "--config", configPath, "current")
+		})
+	}
+}
+
 func TestCLIProfileList(t *testing.T) {
 	bin := buildBinary(t)
 	dir := t.TempDir()
@@ -223,8 +247,20 @@ func TestCLIProfileListReportsWriteFailure(t *testing.T) {
 	dir := t.TempDir()
 	configPath := writeTestConfig(t, dir, filepath.Join(dir, "overrides"))
 
+	assertReportsWriteFailure(t, "error: listing profiles", bin, "--config", configPath, "profile", "--list")
+}
+
+// assertReportsWriteFailure runs a command whose standard output refuses every
+// write, and checks that it exits 1 with wantStderr in its error output.
+func assertReportsWriteFailure(t *testing.T, wantStderr, bin string, args ...string) {
+	t.Helper()
+
 	// A file opened read-only refuses every write.
-	readOnly, err := os.Open(configPath)
+	path := filepath.Join(t.TempDir(), "stdout")
+	if err := os.WriteFile(path, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	readOnly, err := os.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,7 +271,7 @@ func TestCLIProfileListReportsWriteFailure(t *testing.T) {
 	})
 
 	var stderr strings.Builder
-	cmd := exec.Command(bin, "--config", configPath, "profile", "--list")
+	cmd := exec.Command(bin, args...)
 	cmd.Stdout = readOnly
 	cmd.Stderr = &stderr
 	err = cmd.Run()
@@ -244,8 +280,8 @@ func TestCLIProfileListReportsWriteFailure(t *testing.T) {
 	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 {
 		t.Errorf("run = %v, want exit status 1", err)
 	}
-	if !strings.Contains(stderr.String(), "error: listing profiles") {
-		t.Errorf("stderr = %q, want it to report the failed listing", stderr.String())
+	if !strings.Contains(stderr.String(), wantStderr) {
+		t.Errorf("stderr = %q, want it to contain %q", stderr.String(), wantStderr)
 	}
 }
 
