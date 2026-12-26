@@ -13,7 +13,7 @@ There are no releases yet, so a change reaches people when it lands on `main`, a
 - `ghostty-switch profile <name>` applies a named set of Ghostty settings, `theme` and `font` pick one interactively with fzf, and `current` shows the settings now in the override file. (#2)
 - `curated-themes` accepts a list of theme names in the config file, as well as the path of a file that lists them. (#11)
 - After a change, ghostty-switch asks the Ghostty it runs in to reload, so most changes show up right away. When it can't tell that this is safe, it prints the shortcut for reloading by hand. (#30)
-- `ghostty-switch reset` clears every override, so your own Ghostty config applies again. (#26)
+- `ghostty-switch reset` clears every override, so your own Ghostty config applies again. (#40)
 
 ### Changed
 
