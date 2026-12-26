@@ -27,6 +27,8 @@ jobs:
 
       - name: Set up just
         uses: extractions/setup-just@v3
+        with:
+          just-version: 1.60.0
 
       - name: Build
         run: just build

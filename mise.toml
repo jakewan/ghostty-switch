@@ -6,7 +6,7 @@ lockfile = true
 [tools]
 # go.mod names the same version, which is the one CI installs.
 go = "1.27.5"
-# ci.yml pins the same version.
+# ci.yml pins the same versions of golangci-lint and just.
 golangci-lint = "2.16.0"
 just = "1.60.0"
 lefthook = "2.3.3"
