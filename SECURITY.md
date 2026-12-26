@@ -4,7 +4,7 @@
 
 Please report security issues privately through GitHub's [private vulnerability reporting](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability) on this repository's **Security** tab, rather than opening a public issue.
 
-If that route is unavailable to you, open a regular issue saying only that you have a security report and how to reach you, with no details, and you'll get a private channel back.
+If that route is unavailable to you, open a problem report and write only "I have a security report" in each required field. Leave out the details, and any contact information you don't want public. A reply on the issue will arrange a private way to send the rest.
 
 Include what you did, what happened and what you expected. Please allow time for a fix before disclosing publicly.
 
@@ -18,7 +18,7 @@ ghostty-switch runs with your own permissions, makes no network connections and 
 
 - **Files:** it reads its config file and, if you name one, a file of themes. It reads the file that `override-file` names, and replaces the whole of it on a change, creating the directory if needed.
 - **Programs:** it runs `fzf` for the interactive pickers, `ghostty` to list themes and `ps` to find the Ghostty it runs in. It uses the first of each on your `PATH`.
-- **Signals:** after a change it sends `SIGUSR2` to the nearest process above it named `ghostty`, and only when the terminal reports a version known to reload on that signal.
+- **Signals:** after a change it sends `SIGUSR2` to the nearest process above it named `ghostty`, and only when `TERM_PROGRAM` and `TERM_PROGRAM_VERSION` name a Ghostty version known to reload on that signal. It does not check the version of the process itself. If those variables describe a different Ghostty, the signal can close one older than 1.2.0, with every terminal in it.
 
 **Treat a config file from someone else as you would a script.** A profile can set any Ghostty setting, including `command`, which names a program for Ghostty to run, and `override-file` can name any file you are able to write, whose contents would then be replaced.
 

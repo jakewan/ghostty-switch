@@ -23,7 +23,7 @@ config (YAML parsing/validation, XDG paths)
 - **internal/profile:** Apply named profiles, list available profiles
 - **internal/theme:** fzf-based theme browsing (curated shortlist or all via `ghostty +list-themes`)
 - **internal/font:** fzf-based font combo browsing from config-defined entries
-- **internal/reload:** Find the Ghostty the command runs in and signal it to reload, only when its version is known to handle the signal
+- **internal/reload:** Find the Ghostty the command runs in and signal it to reload, only when the environment names a version known to handle the signal
 - **cmd/ghostty-switch:** CLI entry point with subcommands: profile, theme, font, current
 
 ## CLI Interface

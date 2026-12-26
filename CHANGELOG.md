@@ -24,4 +24,5 @@ There are no releases yet, so a change reaches people when it lands on `main`, a
 - `--config` without a path, or placed directly after the subcommand, reports the mistake instead of failing in a confusing way. (#4, #7)
 - Fonts and keybinds in the override file replace the ones in your main Ghostty config instead of being added to them. (#21)
 - On macOS, the shortcut printed for reloading by hand uses Cmd, as Ghostty does there, instead of Ctrl. (#29)
-- `profile --list` and `current` report an error and exit with status 1 when their output can't be written, instead of reporting success. (#33, #36)
+- `profile --list` reports an error and exits with status 1 when its output can't be written, instead of reporting success. (#33)
+- `current` does the same when its output can't be written. (#36)
