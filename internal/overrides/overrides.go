@@ -2,6 +2,7 @@ package overrides
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
 	"maps"
 	"os"
@@ -28,17 +29,16 @@ var listValuedKeys = map[string]struct{}{
 // Read parses the override file into a key-value map. Returns an empty map
 // if the file does not exist.
 func Read(path string) (map[string]string, error) {
-	f, err := os.Open(path)
+	data, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
 		return make(map[string]string), nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("opening override file: %w", err)
+		return nil, fmt.Errorf("reading override file: %w", err)
 	}
-	defer func() { _ = f.Close() }()
 
 	settings := make(map[string]string)
-	scanner := bufio.NewScanner(f)
+	scanner := bufio.NewScanner(bytes.NewReader(data))
 
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())

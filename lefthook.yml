@@ -4,25 +4,23 @@
 # Pre-commit (Fast) - Formatting auto-fix, < 2s target
 pre-commit:
   commands:
-    go-imports:
+    go-format:
       glob: '**/*.go'
-      run: goimports -w {staged_files}
+      # The formatters .golangci.yml enables, which `just lint` also checks.
+      run: golangci-lint fmt {staged_files}
       stage_fixed: true
-      skip: merge
+      skip: [merge]
 
 # Pre-push - Lint, test, build
 pre-push:
   parallel: true
   commands:
     lint:
-      glob: '**/*.go'
       run: golangci-lint run ./...
-      skip: merge
+      skip: [merge]
     test:
-      glob: '**/*.go'
-      run: go test ./...
-      skip: merge
+      run: go test -race ./...
+      skip: [merge]
     build:
-      glob: '**/*.go'
       run: go build ./...
-      skip: merge
+      skip: [merge]

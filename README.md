@@ -15,7 +15,7 @@ ghostty-switch writes your selections to an override file, then asks the Ghostty
 
 - [Ghostty](https://ghostty.org) terminal
 - [fzf](https://github.com/junegunn/fzf) for interactive selection
-- Go 1.25+ (to build from source)
+- Go 1.27.5+ (to build from source)
 
 ## Installation
 

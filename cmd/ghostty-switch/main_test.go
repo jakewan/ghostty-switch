@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -214,6 +215,37 @@ func TestCLIProfileList(t *testing.T) {
 	output := string(out)
 	if !strings.Contains(output, "dark") || !strings.Contains(output, "light") {
 		t.Errorf("expected profile names, got: %s", output)
+	}
+}
+
+func TestCLIProfileListReportsWriteFailure(t *testing.T) {
+	bin := buildBinary(t)
+	dir := t.TempDir()
+	configPath := writeTestConfig(t, dir, filepath.Join(dir, "overrides"))
+
+	// A file opened read-only refuses every write.
+	readOnly, err := os.Open(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if cerr := readOnly.Close(); cerr != nil {
+			t.Errorf("closing read-only file: %v", cerr)
+		}
+	})
+
+	var stderr strings.Builder
+	cmd := exec.Command(bin, "--config", configPath, "profile", "--list")
+	cmd.Stdout = readOnly
+	cmd.Stderr = &stderr
+	err = cmd.Run()
+
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 {
+		t.Errorf("run = %v, want exit status 1", err)
+	}
+	if !strings.Contains(stderr.String(), "error: listing profiles") {
+		t.Errorf("stderr = %q, want it to report the failed listing", stderr.String())
 	}
 }
 

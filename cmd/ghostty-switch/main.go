@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"maps"
@@ -48,7 +49,7 @@ func main() {
 	globalFlags.Usage = func() {} // suppress default; we print our own
 
 	if err := globalFlags.Parse(os.Args[1:]); err != nil {
-		if err == flag.ErrHelp {
+		if errors.Is(err, flag.ErrHelp) {
 			fmt.Print(usage)
 			return
 		}
@@ -131,13 +132,25 @@ func loadConfig(explicit string) (*config.Config, error) {
 	return config.Load(path)
 }
 
+// parseFlags parses a subcommand's flags. The flag sets use flag.ExitOnError, so
+// Parse exits by itself on a bad flag; the check keeps that outcome if one ever
+// stops doing so.
+func parseFlags(fs *flag.FlagSet, args []string) {
+	if err := fs.Parse(args); err != nil {
+		os.Exit(2)
+	}
+}
+
 func runProfile(cfg *config.Config, args []string) {
 	fs := flag.NewFlagSet("profile", flag.ExitOnError)
 	listFlag := fs.Bool("list", false, "list available profiles")
-	_ = fs.Parse(args)
+	parseFlags(fs, args)
 
 	if *listFlag {
-		profile.List(cfg.Profiles, os.Stdout)
+		if err := profile.List(cfg.Profiles, os.Stdout); err != nil {
+			fmt.Fprintf(os.Stderr, "error: %v\n", err)
+			os.Exit(1)
+		}
 		return
 	}
 
@@ -152,7 +165,9 @@ func runProfile(cfg *config.Config, args []string) {
 	if !ok {
 		fmt.Fprintf(os.Stderr, "error: unknown profile %q\n", name)
 		fmt.Fprintln(os.Stderr, "Available profiles:")
-		profile.List(cfg.Profiles, os.Stderr)
+		if err := profile.List(cfg.Profiles, os.Stderr); err != nil {
+			fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		}
 		os.Exit(1)
 	}
 
@@ -173,7 +188,7 @@ func runTheme(cfg *config.Config, args []string) {
 
 	fs := flag.NewFlagSet("theme", flag.ExitOnError)
 	allFlag := fs.Bool("all", false, "browse all Ghostty themes")
-	_ = fs.Parse(args)
+	parseFlags(fs, args)
 
 	var themes []string
 	if !*allFlag {

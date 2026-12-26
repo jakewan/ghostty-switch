@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -484,4 +485,13 @@ func contains(s, substr string) bool {
 		}
 	}
 	return false
+}
+
+func TestResolveNamesTheFailedRead(t *testing.T) {
+	// A directory opens but cannot be read as a file.
+	ct := CuratedThemes{Path: t.TempDir()}
+	_, err := ct.Resolve()
+	if err == nil || !strings.HasPrefix(err.Error(), "reading curated themes: ") {
+		t.Errorf("error = %v, want one starting %q", err, "reading curated themes: ")
+	}
 }

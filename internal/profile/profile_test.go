@@ -77,7 +77,9 @@ func TestList(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	List(profiles, &buf)
+	if err := List(profiles, &buf); err != nil {
+		t.Fatalf("List: %v", err)
+	}
 
 	output := buf.String()
 	lines := strings.Split(strings.TrimSpace(output), "\n")

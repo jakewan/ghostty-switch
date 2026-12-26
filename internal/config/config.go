@@ -2,6 +2,7 @@ package config
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -57,14 +58,13 @@ func (ct *CuratedThemes) IsSet() bool {
 }
 
 func readCuratedFile(path string) ([]string, error) {
-	f, err := os.Open(path)
+	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("opening curated themes: %w", err)
+		return nil, fmt.Errorf("reading curated themes: %w", err)
 	}
-	defer func() { _ = f.Close() }()
 
 	var themes []string
-	scanner := bufio.NewScanner(f)
+	scanner := bufio.NewScanner(bytes.NewReader(data))
 
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())

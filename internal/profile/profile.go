@@ -15,7 +15,7 @@ func Apply(overridePath string, settings map[string]string) error {
 }
 
 // List prints available profile names and their settings summary to w.
-func List(profiles map[string]map[string]string, w io.Writer) {
+func List(profiles map[string]map[string]string, w io.Writer) error {
 	names := make([]string, 0, len(profiles))
 	for name := range profiles {
 		names = append(names, name)
@@ -35,6 +35,10 @@ func List(profiles map[string]map[string]string, w io.Writer) {
 			summary += fmt.Sprintf("  font=%s", font)
 		}
 
-		_, _ = fmt.Fprintln(w, summary)
+		if _, err := fmt.Fprintln(w, summary); err != nil {
+			return fmt.Errorf("listing profiles: %w", err)
+		}
 	}
+
+	return nil
 }

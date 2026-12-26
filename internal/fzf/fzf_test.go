@@ -2,6 +2,8 @@ package fzf
 
 import (
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -35,4 +37,49 @@ func TestRunFuncType(t *testing.T) {
 	// Verify RunFunc signature is compatible with Run
 	var fn RunFunc = Run
 	_ = fn
+}
+
+// stubFzf puts an fzf on PATH that prints output and exits with the given
+// status, so Run can be tested without an interactive picker.
+func stubFzf(t *testing.T, output, status string) {
+	t.Helper()
+	dir := t.TempDir()
+	script := "#!/bin/sh\nprintf '%s\\n' '" + output + "'\nexit " + status + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "fzf"), []byte(script), 0o755); err != nil {
+		t.Fatalf("writing fzf stub: %v", err)
+	}
+	t.Setenv("PATH", dir)
+}
+
+func TestRunExitStatus(t *testing.T) {
+	tests := []struct {
+		name    string
+		output  string
+		status  string
+		want    string
+		wantErr string
+	}{
+		{name: "selection", output: "Nord", status: "0", want: "Nord"},
+		{name: "no match", status: "1"},
+		{name: "cancelled", status: "130"},
+		{name: "fzf error", status: "2", wantErr: "fzf: exit status 2"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			stubFzf(t, tt.output, tt.status)
+
+			got, err := Run([]string{"Nord", "Zenburn"}, "Theme: ")
+
+			if tt.wantErr == "" && err != nil {
+				t.Fatalf("Run: %v", err)
+			}
+			if tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)) {
+				t.Fatalf("error = %v, want one containing %q", err, tt.wantErr)
+			}
+			if got != tt.want {
+				t.Errorf("selected = %q, want %q", got, tt.want)
+			}
+		})
+	}
 }
