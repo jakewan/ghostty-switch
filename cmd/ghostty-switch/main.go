@@ -58,6 +58,15 @@ func main() {
 		os.Exit(1)
 	}
 
+	remaining := globalFlags.Args()
+
+	// Asking for help wins over any mistake but a global flag that did not parse,
+	// so look for it before checking or loading anything else.
+	if asksForHelp(remaining) {
+		fmt.Print(usage)
+		return
+	}
+
 	// Detect when --config swallows a subcommand name as its value
 	if _, ok := subcommands[*configFlag]; *configFlag != "" && ok {
 		fmt.Fprintf(os.Stderr, "error: --config value %q looks like a subcommand — did you forget the config path?\n", *configFlag)
@@ -65,7 +74,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	remaining := globalFlags.Args()
 	if len(remaining) < 1 {
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(1)
@@ -74,24 +82,10 @@ func main() {
 	subcmd := remaining[0]
 	subcmdArgs := remaining[1:]
 
-	// Handle help before loading config
-	switch subcmd {
-	case "-h", "--help", "help":
-		fmt.Print(usage)
-		return
-	}
-
-	// Only look for help and misplaced global flags on recognized subcommands,
+	// Only check for misplaced global flags on recognized subcommands,
 	// so unknown commands still get the "unknown command" error.
 	if _, ok := subcommands[subcmd]; ok {
-		options := beforeBareDashes(subcmdArgs)
-		// Asking for help wins over any mistake beside it, and must not run
-		// the command.
-		if slices.ContainsFunc(options, isHelpFlag) {
-			fmt.Print(usage)
-			return
-		}
-		checkForMisplacedGlobalFlags(subcmd, options)
+		checkForMisplacedGlobalFlags(subcmd, beforeBareDashes(subcmdArgs))
 	}
 
 	rejectEmptyConfigPath(globalFlags)
@@ -108,7 +102,7 @@ func main() {
 		fmt.Fprint(os.Stderr, usage)
 		os.Exit(1)
 	}
-	handler(cfg, subcmdArgs)
+	handler(cfg, dropLateBareDashes(subcmdArgs))
 }
 
 // beforeBareDashes returns the args that can be options: those before a bare --,
@@ -121,8 +115,41 @@ func beforeBareDashes(args []string) []string {
 	return args
 }
 
+// dropLateBareDashes removes a bare -- that follows a plain argument. The flag
+// package has stopped looking for flags by then, so it would leave the -- to be
+// taken for an argument itself.
+func dropLateBareDashes(args []string) []string {
+	options := beforeBareDashes(args)
+	if len(options) == len(args) || !slices.ContainsFunc(options, isPlainArg) {
+		return args
+	}
+	return slices.Concat(options, args[len(options)+1:])
+}
+
+// isPlainArg reports whether the flag package stops at arg instead of parsing it
+// as a flag.
+func isPlainArg(arg string) bool {
+	return len(arg) < 2 || arg[0] != '-'
+}
+
+// asksForHelp reports whether args, a subcommand and what follows it, ask for
+// help. An unknown subcommand doesn't count, so that it is reported as unknown.
+func asksForHelp(args []string) bool {
+	if len(args) == 0 {
+		return false
+	}
+	if args[0] == "help" || isHelpFlag(args[0]) {
+		return true
+	}
+	_, known := subcommands[args[0]]
+	return known && slices.ContainsFunc(beforeBareDashes(args[1:]), isHelpFlag)
+}
+
+// isHelpFlag accepts what the flag package takes for a request for help, which
+// includes one with a value, whatever the value is.
 func isHelpFlag(arg string) bool {
-	switch arg {
+	name, _, _ := strings.Cut(arg, "=")
+	switch name {
 	case "-h", "--h", "-help", "--help":
 		return true
 	}

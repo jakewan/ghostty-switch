@@ -494,7 +494,9 @@ func TestCLIRejectsUnusedArguments(t *testing.T) {
 		{"profile, second name", []string{"profile", "dark", "extra"}, 1, extra("extra", "profile")},
 		{"profile, flag after the name", []string{"profile", "dark", "--list"}, 1, extra("--list", "profile")},
 		{"profile, name after --list", []string{"profile", "--list", "dark"}, 1, extra("dark", "profile")},
-		{"profile, --config after a bare --", []string{"profile", "dark", "--", "--config"}, 1, extra("--", "profile")},
+		{"profile, --config after a bare --", []string{"profile", "dark", "--", "--config"}, 1, extra("--config", "profile")},
+		{"profile, second bare --", []string{"profile", "dark", "--", "--"}, 1, extra("--", "profile")},
+		{"profile, name after --list and a bare --", []string{"profile", "--list", "--", "dark"}, 1, extra("dark", "profile")},
 		{"theme", []string{"theme", "extra"}, 1, extra("extra", "theme")},
 		{"theme, flag after the argument", []string{"theme", "extra", "--all"}, 1, extra("extra", "theme")},
 		{"theme, argument after --all", []string{"theme", "--all", "extra"}, 1, extra("extra", "theme")},
@@ -536,6 +538,36 @@ func TestCLIBareDashesEndOptions(t *testing.T) {
 	}
 }
 
+// TestCLIBareDashesAreNotAnArgument pins that a bare -- only marks where options
+// end, so a command that is otherwise valid still works with one. One before the
+// command ends the global options and leaves the command's own alone.
+func TestCLIBareDashesAreNotAnArgument(t *testing.T) {
+	bin := buildBinary(t)
+	stubDir := stubFzf(t)
+
+	tests := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"profile", "dark", "--"}, "Applied profile: dark"},
+		{[]string{"profile", "--", "dark"}, "Applied profile: dark"},
+		{[]string{"profile", "--list", "--"}, "dark  theme=Nord"},
+		{[]string{"--", "profile", "--list"}, "dark  theme=Nord"},
+		{[]string{"theme", "--"}, "Theme set to: Nord"},
+		{[]string{"font", "--"}, "Font set to: JetBrains Mono 14pt"},
+		{[]string{"current", "--"}, "theme = Before"},
+	}
+
+	for _, tt := range tests {
+		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
+			got := runWithDefaultConfig(t, bin, stubDir, tt.args...)
+			if got.exitCode != 0 || !strings.HasPrefix(got.stdout, tt.want+"\n") || got.stderr != "" {
+				t.Errorf("exit %d, stdout %q, stderr %q; want exit 0 and stdout starting %q", got.exitCode, got.stdout, got.stderr, tt.want)
+			}
+		})
+	}
+}
+
 // TestCLIHelpAfterCommand pins that asking for help never runs the command,
 // whatever else is on the line, and works before a config exists.
 func TestCLIHelpAfterCommand(t *testing.T) {
@@ -550,6 +582,11 @@ func TestCLIHelpAfterCommand(t *testing.T) {
 		{"profile", "dark", "-h"},
 		{"profile", "--config", "path", "--help"},
 		{"--config", "", "profile", "--help"},
+		{"--config=theme", "current", "--help"},
+		{"--config", "theme", "profile", "dark", "--help"},
+		{"--config", "theme", "help"},
+		{"profile", "--help=true"},
+		{"profile", "dark", "-h=true"},
 		{"theme", "--help"},
 		{"theme", "extra", "--help"},
 		{"font", "--help"},
@@ -568,17 +605,19 @@ func TestCLIHelpAfterCommand(t *testing.T) {
 		})
 	}
 
-	t.Run("without a config", func(t *testing.T) {
-		cmd := exec.Command(bin, "profile", "dark", "--help")
-		cmd.Env = []string{"HOME=" + t.TempDir()}
-		out, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Fatalf("profile dark --help: %v\n%s", err, out)
-		}
-		if string(out) != usage {
-			t.Errorf("output = %q, want the usage text", out)
-		}
-	})
+	for _, help := range []string{"--help", "--help=true"} {
+		t.Run("without a config, "+help, func(t *testing.T) {
+			cmd := exec.Command(bin, "profile", "dark", help)
+			cmd.Env = []string{"HOME=" + t.TempDir()}
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("profile dark %s: %v\n%s", help, err, out)
+			}
+			if string(out) != usage {
+				t.Errorf("output = %q, want the usage text", out)
+			}
+		})
+	}
 }
 
 // overridesBefore is what the override file holds before runWithDefaultConfig
