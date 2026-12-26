@@ -281,7 +281,8 @@ func runCurrent(cfg *config.Config, _ []string) {
 	}
 }
 
-// printCurrent prints settings to w, one per line.
+// printCurrent prints settings to w, one per line, or a message when there are
+// none. It stops at the first failed write and returns the error.
 func printCurrent(w io.Writer, settings map[string]string) error {
 	if len(settings) == 0 {
 		if _, err := fmt.Fprintln(w, "No overrides currently set."); err != nil {

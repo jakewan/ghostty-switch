@@ -224,6 +224,31 @@ func TestCLICurrentReportsWriteFailure(t *testing.T) {
 	}
 }
 
+// failAfterWriter accepts a number of writes, then refuses the rest.
+type failAfterWriter struct {
+	remaining int
+}
+
+var errWriteRefused = errors.New("write refused")
+
+func (w *failAfterWriter) Write(p []byte) (int, error) {
+	if w.remaining == 0 {
+		return 0, errWriteRefused
+	}
+	w.remaining--
+	return len(p), nil
+}
+
+func TestPrintCurrentReportsCutOffOutput(t *testing.T) {
+	settings := map[string]string{"font-size": "14", "theme": "Nord"}
+
+	err := printCurrent(&failAfterWriter{remaining: 1}, settings)
+
+	if !errors.Is(err, errWriteRefused) {
+		t.Errorf("printCurrent = %v, want %v", err, errWriteRefused)
+	}
+}
+
 func TestCLIProfileList(t *testing.T) {
 	bin := buildBinary(t)
 	dir := t.TempDir()
