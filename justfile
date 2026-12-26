@@ -9,12 +9,13 @@ build:
     @mkdir -p bin
     go build -o bin/ghostty-switch ./cmd/ghostty-switch
 
-# Renaming into place works even while an older copy is running.
+# Renaming into place works even while an older copy is running. Each install has
+# its own temporary file, so overlapping installs cannot publish a partial copy.
 
 # Install to ~/.local/bin
 install: build
     @mkdir -p ~/.local/bin
-    @cp bin/ghostty-switch ~/.local/bin/ghostty-switch.tmp && mv ~/.local/bin/ghostty-switch.tmp ~/.local/bin/ghostty-switch
+    @tmp=~/.local/bin/ghostty-switch.tmp.$$; trap 'rm -f "$tmp"' EXIT; cp bin/ghostty-switch "$tmp" && mv "$tmp" ~/.local/bin/ghostty-switch
     @echo "Installed to ~/.local/bin/ghostty-switch"
     @echo "(ensure ~/.local/bin is in your PATH)"
 
