@@ -30,7 +30,7 @@ var subcommands = map[string]subcommandHandler{
 	"current": runCurrent,
 }
 
-const usage = `Usage: ghostty-switch <command> [options]
+const usage = `Usage: ghostty-switch [--config PATH] <command> [options]
 
 Commands:
   profile <name>   Apply a named profile
@@ -39,7 +39,7 @@ Commands:
   font             Interactive font picker (fzf)
   current          Show current override file contents
 
-Options:
+Global options, given before the command:
   --config PATH    Path to config file (default: $XDG_CONFIG_HOME/ghostty-switch/config.yml,
                    or ~/.config/ghostty-switch/config.yml when that is unset or not absolute)
 `
@@ -110,7 +110,8 @@ func main() {
 }
 
 // beforeBareDashes returns the args that can be options: those before a bare --,
-// which marks everything after it as a plain argument.
+// which marks everything after it as a plain argument. Any of them that looks like
+// an option is one while no subcommand has a flag that takes a value.
 func beforeBareDashes(args []string) []string {
 	if i := slices.Index(args, "--"); i >= 0 {
 		return args[:i]
@@ -127,8 +128,7 @@ func isHelpFlag(arg string) bool {
 }
 
 // checkForMisplacedGlobalFlags exits with a hint if a global flag is anywhere in
-// args. That can't mistake a value for a flag while no subcommand has a flag that
-// takes one.
+// args.
 func checkForMisplacedGlobalFlags(subcmd string, args []string) {
 	globalFlagNames := []string{"--config", "-config"}
 	for _, arg := range args {

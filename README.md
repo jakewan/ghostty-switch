@@ -42,6 +42,8 @@ ghostty-switch current              # Show current override file contents
 
 ### Global flags
 
+These go before the command, as in `ghostty-switch --config <path> theme`.
+
 ```
 --config <path>    Path to config file (default: $XDG_CONFIG_HOME/ghostty-switch/config.yml,
                    or ~/.config/ghostty-switch/config.yml when that is unset or not absolute)
