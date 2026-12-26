@@ -13,8 +13,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# These jobs install neither mise nor just, so they run the raw commands behind
-# the matching justfile recipes. Keep the two in step.
+# These jobs install neither mise nor just. Keep their commands in step with the
+# justfile's verify, tidy-check, test-race and lint recipes. The build step
+# compiles every package, as the pre-push hook does.
 jobs:
   test:
     strategy:

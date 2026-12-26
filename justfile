@@ -53,9 +53,9 @@ clean:
     rm -rf bin/
     rm -f coverage.out
 
-# Update dependencies to latest versions
+# Update dependencies, and the tools go.mod pins, to latest versions
 update-deps:
-    go get -u ./...
+    go get -u ./... tool
     go mod tidy
 
 # Verify dependencies
