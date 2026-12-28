@@ -19,6 +19,7 @@ There are no releases yet, so a change reaches people when it lands on `main`, a
 
 - On macOS, the config file is now read from `$XDG_CONFIG_HOME/ghostty-switch/config.yml`, or `~/.config/ghostty-switch/config.yml` when that variable is unset or not an absolute path, as on Linux. A config file in `~/Library/Application Support/ghostty-switch` is no longer found: move it, or name it with `--config`. (#28)
 - On Linux, an `XDG_CONFIG_HOME` that is not an absolute path is ignored and `~/.config` used, where it was an error before. (#28)
+- When the `--config` value is the name of a command, the error also says how to use a config file with that name: `--config ./reset`, for example. (#N)
 
 ### Fixed
 

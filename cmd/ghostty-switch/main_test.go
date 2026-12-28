@@ -601,7 +601,40 @@ func TestCLIConfigSwallowsSubcommandAllNames(t *testing.T) {
 			if !strings.Contains(output, "looks like a subcommand") {
 				t.Errorf("expected subcommand-swallowed warning, got: %s", output)
 			}
+			if want := "ghostty-switch --config ./" + name + " <command>\n"; !strings.Contains(output, want) {
+				t.Errorf("output = %q, want it to contain %q", output, want)
+			}
 		})
+	}
+}
+
+// TestCLIConfigFileNamedAfterSubcommand pins that the way around the refusal that
+// its message gives does work.
+func TestCLIConfigFileNamedAfterSubcommand(t *testing.T) {
+	bin := buildBinary(t)
+	dir := t.TempDir()
+	if err := os.Rename(writeChangeConfig(t, dir), filepath.Join(dir, "reset")); err != nil {
+		t.Fatal(err)
+	}
+
+	bare := exec.Command(bin, "--config", "reset", "current")
+	bare.Dir = dir
+	out, err := bare.CombinedOutput()
+	if err == nil {
+		t.Errorf("--config reset: expected non-zero exit, got: %s", out)
+	}
+	if want := "--config ./reset <command>"; !strings.Contains(string(out), want) {
+		t.Errorf("--config reset: output = %q, want it to contain %q", out, want)
+	}
+
+	withDir := exec.Command(bin, "--config", "./reset", "current")
+	withDir.Dir = dir
+	out, err = withDir.CombinedOutput()
+	if err != nil {
+		t.Fatalf("--config ./reset: %v\n%s", err, out)
+	}
+	if want := "theme = Before\n"; !strings.Contains(string(out), want) {
+		t.Errorf("--config ./reset: output = %q, want it to contain %q", out, want)
 	}
 }
 

@@ -72,7 +72,8 @@ func main() {
 	// Detect when --config swallows a subcommand name as its value
 	if _, ok := subcommands[*configFlag]; *configFlag != "" && ok {
 		fmt.Fprintf(os.Stderr, "error: --config value %q looks like a subcommand — did you forget the config path?\n", *configFlag)
-		fmt.Fprintf(os.Stderr, "  try: ghostty-switch --config <path> %s ...\n\n", *configFlag)
+		fmt.Fprintf(os.Stderr, "  try: ghostty-switch --config <path> %s ...\n", *configFlag)
+		fmt.Fprintf(os.Stderr, "  or, for a config file named %q: ghostty-switch --config ./%s <command>\n\n", *configFlag, *configFlag)
 		os.Exit(1)
 	}
 
