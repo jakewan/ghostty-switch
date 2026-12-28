@@ -518,6 +518,44 @@ func TestCLIResetReportsFailure(t *testing.T) {
 	}
 }
 
+// TestCLIPickerReportsUnreadableOverrides pins that the commands that keep the
+// other settings give up when they can't read them.
+func TestCLIPickerReportsUnreadableOverrides(t *testing.T) {
+	bin := buildBinary(t)
+	stubDir := stubFzf(t)
+
+	for _, name := range []string{"theme", "font"} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			configPath := writeChangeConfig(t, dir)
+			overridePath := filepath.Join(dir, "overrides")
+			if err := os.Remove(overridePath); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Mkdir(overridePath, 0o755); err != nil {
+				t.Fatal(err)
+			}
+
+			var stdout, stderr strings.Builder
+			cmd := exec.Command(bin, "--config", configPath, name)
+			cmd.Env = []string{"HOME=" + dir, "PATH=" + stubDir}
+			cmd.Stdout, cmd.Stderr = &stdout, &stderr
+			err := cmd.Run()
+
+			var exitErr *exec.ExitError
+			if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 {
+				t.Errorf("run = %v, want exit status 1", err)
+			}
+			if want := "error: reading override file"; !strings.Contains(stderr.String(), want) {
+				t.Errorf("stderr = %q, want it to contain %q", stderr.String(), want)
+			}
+			if stdout.String() != "" {
+				t.Errorf("stdout = %q, want nothing", stdout.String())
+			}
+		})
+	}
+}
+
 func TestCLIConfigFlagWithoutValue(t *testing.T) {
 	bin := buildBinary(t)
 	cmd := exec.Command(bin, "--config")

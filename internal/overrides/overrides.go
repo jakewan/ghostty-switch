@@ -85,13 +85,16 @@ func Write(path string, settings map[string]string) error {
 	return nil
 }
 
-// Merge overlays updates onto existing settings. Keys in updates replace
-// existing values; keys not in updates are preserved.
-func Merge(existing, updates map[string]string) map[string]string {
-	merged := make(map[string]string, len(existing)+len(updates))
-	maps.Copy(merged, existing)
-	maps.Copy(merged, updates)
-	return merged
+// Update changes the given settings in the override file and keeps the others that
+// Read returns. Anything else in the file is lost, such as a comment or all but the
+// last line for a repeated key. When Read fails, Update leaves the file as it is.
+func Update(path string, updates map[string]string) error {
+	settings, err := Read(path)
+	if err != nil {
+		return err
+	}
+	maps.Copy(settings, updates)
+	return Write(path, settings)
 }
 
 // parseSettingLine splits "key = value" into its parts.

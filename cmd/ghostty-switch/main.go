@@ -298,16 +298,7 @@ func runTheme(cfg *config.Config, args []string) {
 		return
 	}
 
-	// Read-merge-write to preserve non-theme settings
-	existing, err := overrides.Read(cfg.OverrideFile)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "error: %v\n", err)
-		os.Exit(1)
-	}
-
-	merged := overrides.Merge(existing, map[string]string{"theme": selected})
-
-	if err := overrides.Write(cfg.OverrideFile, merged); err != nil {
+	if err := overrides.Update(cfg.OverrideFile, map[string]string{"theme": selected}); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
 	}
@@ -337,16 +328,7 @@ func runFont(cfg *config.Config, args []string) {
 		return
 	}
 
-	// Read-merge-write to preserve non-font settings
-	existing, err := overrides.Read(cfg.OverrideFile)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "error: %v\n", err)
-		os.Exit(1)
-	}
-
-	merged := overrides.Merge(existing, result)
-
-	if err := overrides.Write(cfg.OverrideFile, merged); err != nil {
+	if err := overrides.Update(cfg.OverrideFile, result); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
 	}

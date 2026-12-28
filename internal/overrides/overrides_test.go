@@ -1,6 +1,7 @@
 package overrides
 
 import (
+	"bufio"
 	"os"
 	"path/filepath"
 	"strings"
@@ -205,26 +206,59 @@ func TestReadWriteRoundTripPreservesListValuedKeys(t *testing.T) {
 	}
 }
 
-func TestMerge(t *testing.T) {
-	existing := map[string]string{
-		"theme":     "Nord",
-		"font-size": "14",
+func TestUpdate(t *testing.T) {
+	updates := map[string]string{"theme": "Zen", "font-family": "Mono"}
+
+	tests := []struct {
+		name   string
+		before string // empty for no file
+		want   string
+	}{
+		{
+			name:   "replaces and adds settings, and keeps the rest",
+			before: "font-size = 14\ntheme = Nord\n",
+			want:   "font-family =\nfont-family = Mono\nfont-size = 14\ntheme = Zen\n",
+		},
+		{
+			name: "creates a missing file",
+			want: "font-family =\nfont-family = Mono\ntheme = Zen\n",
+		},
 	}
-	updates := map[string]string{
-		"theme":       "Zen",
-		"font-family": "Mono",
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "overrides")
+			if tt.before != "" {
+				if err := os.WriteFile(path, []byte(tt.before), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := Update(path, updates); err != nil {
+				t.Fatal(err)
+			}
+			if got, want := readFile(t, path), header+"\n"+tt.want; got != want {
+				t.Errorf("override file = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// TestUpdateKeepsUnreadableFile pins that settings Update could not read are not
+// lost by writing the file without them.
+func TestUpdateKeepsUnreadableFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "overrides")
+	// Read fails on a line longer than its scanner accepts, while the file can
+	// still be written.
+	before := "font-size = 14\nkeybind = " + strings.Repeat("x", bufio.MaxScanTokenSize) + "\n"
+	if err := os.WriteFile(path, []byte(before), 0o644); err != nil {
+		t.Fatal(err)
 	}
 
-	merged := Merge(existing, updates)
-
-	if merged["theme"] != "Zen" {
-		t.Errorf("theme = %q, want \"Zen\"", merged["theme"])
+	err := Update(path, map[string]string{"theme": "Zen"})
+	if err == nil || !strings.HasPrefix(err.Error(), "reading override file: ") {
+		t.Errorf("error = %v, want one starting %q", err, "reading override file: ")
 	}
-	if merged["font-size"] != "14" {
-		t.Errorf("font-size = %q, want \"14\"", merged["font-size"])
-	}
-	if merged["font-family"] != "Mono" {
-		t.Errorf("font-family = %q, want \"Mono\"", merged["font-family"])
+	if readFile(t, path) != before {
+		t.Error("override file changed after a failed read")
 	}
 }
 
