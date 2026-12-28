@@ -579,6 +579,10 @@ func TestCLIThemeShowsCurrent(t *testing.T) {
 			want:      "Current theme: Dracula",
 		},
 		{
+			name:    "a theme that can't be passed to fzf",
+			ghostty: reports(`theme = No\000rd\n`),
+		},
+		{
 			name:      "no ghostty, no theme in the override file",
 			overrides: "font-size = 14\n",
 		},

@@ -92,6 +92,7 @@ func TestRunHeader(t *testing.T) {
 	}{
 		{name: "given", header: "Current theme: Nord", want: "--prompt|Theme: |--header|Current theme: Nord|"},
 		{name: "empty", want: "--prompt|Theme: |"},
+		{name: "not allowed in an argument", header: "Current theme: No\x00rd", want: "--prompt|Theme: |"},
 	}
 
 	for _, tt := range tests {
