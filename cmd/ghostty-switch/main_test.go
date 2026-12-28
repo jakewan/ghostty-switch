@@ -518,6 +518,44 @@ func TestCLIResetReportsFailure(t *testing.T) {
 	}
 }
 
+// TestCLIPickerReportsUnreadableOverrides pins that the commands that keep the
+// other settings give up when they can't read them.
+func TestCLIPickerReportsUnreadableOverrides(t *testing.T) {
+	bin := buildBinary(t)
+	stubDir := stubFzf(t)
+
+	for _, name := range []string{"theme", "font"} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			configPath := writeChangeConfig(t, dir)
+			overridePath := filepath.Join(dir, "overrides")
+			if err := os.Remove(overridePath); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Mkdir(overridePath, 0o755); err != nil {
+				t.Fatal(err)
+			}
+
+			var stdout, stderr strings.Builder
+			cmd := exec.Command(bin, "--config", configPath, name)
+			cmd.Env = []string{"HOME=" + dir, "PATH=" + stubDir}
+			cmd.Stdout, cmd.Stderr = &stdout, &stderr
+			err := cmd.Run()
+
+			var exitErr *exec.ExitError
+			if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 {
+				t.Errorf("run = %v, want exit status 1", err)
+			}
+			if want := "error: reading override file"; !strings.Contains(stderr.String(), want) {
+				t.Errorf("stderr = %q, want it to contain %q", stderr.String(), want)
+			}
+			if stdout.String() != "" {
+				t.Errorf("stdout = %q, want nothing", stdout.String())
+			}
+		})
+	}
+}
+
 func TestCLIConfigFlagWithoutValue(t *testing.T) {
 	bin := buildBinary(t)
 	cmd := exec.Command(bin, "--config")
@@ -592,16 +630,61 @@ func TestCLIConfigSwallowsSubcommandAllNames(t *testing.T) {
 	bin := buildBinary(t)
 	for _, name := range []string{"theme", "profile", "font", "current", "reset"} {
 		t.Run(name, func(t *testing.T) {
+			var stdout, stderr strings.Builder
 			cmd := exec.Command(bin, "--config", name)
-			out, err := cmd.CombinedOutput()
-			if err == nil {
-				t.Fatalf("expected non-zero exit when --config swallows %q", name)
+			cmd.Stdout, cmd.Stderr = &stdout, &stderr
+			err := cmd.Run()
+
+			var exitErr *exec.ExitError
+			if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 {
+				t.Errorf("run = %v, want exit status 1", err)
 			}
-			output := string(out)
+			if stdout.String() != "" {
+				t.Errorf("stdout = %q, want nothing", stdout.String())
+			}
+			output := stderr.String()
 			if !strings.Contains(output, "looks like a subcommand") {
 				t.Errorf("expected subcommand-swallowed warning, got: %s", output)
 			}
+			for _, want := range []string{
+				"ghostty-switch --config <path> " + name + " ...\n",
+				"ghostty-switch --config ./" + name + " <command>\n",
+			} {
+				if !strings.Contains(output, want) {
+					t.Errorf("output = %q, want it to contain %q", output, want)
+				}
+			}
 		})
+	}
+}
+
+// TestCLIConfigFileNamedAfterSubcommand pins that the way around the refusal that
+// its message gives does work.
+func TestCLIConfigFileNamedAfterSubcommand(t *testing.T) {
+	bin := buildBinary(t)
+	dir := t.TempDir()
+	if err := os.Rename(writeChangeConfig(t, dir), filepath.Join(dir, "reset")); err != nil {
+		t.Fatal(err)
+	}
+
+	bare := exec.Command(bin, "--config", "reset", "current")
+	bare.Dir = dir
+	out, err := bare.CombinedOutput()
+	if err == nil {
+		t.Errorf("--config reset: expected non-zero exit, got: %s", out)
+	}
+	if want := "--config ./reset <command>"; !strings.Contains(string(out), want) {
+		t.Errorf("--config reset: output = %q, want it to contain %q", out, want)
+	}
+
+	withDir := exec.Command(bin, "--config", "./reset", "current")
+	withDir.Dir = dir
+	out, err = withDir.CombinedOutput()
+	if err != nil {
+		t.Fatalf("--config ./reset: %v\n%s", err, out)
+	}
+	if want := "theme = Before\n"; !strings.Contains(string(out), want) {
+		t.Errorf("--config ./reset: output = %q, want it to contain %q", out, want)
 	}
 }
 
