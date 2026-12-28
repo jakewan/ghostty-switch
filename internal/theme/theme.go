@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/jakewan/ghostty-switch/internal/fzf"
-	"github.com/jakewan/ghostty-switch/internal/overrides"
 )
 
 // showConfigLimit is how long Ghostty gets to report its config. The theme it
@@ -73,24 +72,13 @@ func Browse(opts Options) (string, error) {
 	return run(items, prompt, header)
 }
 
-// Current returns the theme Ghostty is configured to use, which is empty when no
-// theme is set. known is false when there is no telling.
+// Current returns the theme Ghostty is configured to use, or an empty string if no
+// theme is set. It returns an error when Ghostty can't say.
 //
-// It asks Ghostty first because overrideFile doesn't show a theme set in the user's
-// own Ghostty config. When Ghostty can't answer, it takes the theme from
-// overrideFile.
-func Current(overrideFile string) (name string, known bool) {
-	name, err := configuredTheme(showConfigLimit)
-	if err == nil {
-		return name, true
-	}
-
-	settings, err := overrides.Read(overrideFile)
-	if err != nil {
-		return "", false
-	}
-	name = settings["theme"]
-	return name, name != ""
+// It asks Ghostty because the override file doesn't show a theme set in the user's
+// own Ghostty config, or whether Ghostty reads the override file at all.
+func Current() (string, error) {
+	return configuredTheme(showConfigLimit)
 }
 
 // configuredTheme returns the theme in Ghostty's config files, or an empty string

@@ -21,7 +21,7 @@ config (YAML parsing/validation, XDG paths)
 - **internal/config:** YAML config schema (profiles, fonts, curated themes path, override file path), loading, validation
 - **internal/overrides:** Read/write/merge the Ghostty key=value override file
 - **internal/profile:** Apply named profiles, list available profiles
-- **internal/theme:** fzf-based theme browsing (curated shortlist or all via `ghostty +list-themes`), and finding the current theme to show with it (`ghostty +show-config`, else the override file)
+- **internal/theme:** fzf-based theme browsing (curated shortlist or all via `ghostty +list-themes`), and finding the current theme to show with it (`ghostty +show-config`)
 - **internal/font:** fzf-based font combo browsing from config-defined entries
 - **internal/reload:** Find the Ghostty the command runs in and signal it to reload, only when the environment names a version known to handle the signal
 - **cmd/ghostty-switch:** CLI entry point with subcommands: profile, theme, font, current, reset

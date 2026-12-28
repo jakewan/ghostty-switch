@@ -107,69 +107,40 @@ func TestBrowseEmptyCuratedThemes(t *testing.T) {
 
 func TestCurrent(t *testing.T) {
 	tests := []struct {
-		name      string
-		ghostty   string
-		overrides string
-		want      string
-		wantKnown bool
+		name    string
+		ghostty string
+		want    string
+		wantErr bool
 	}{
 		{
-			name:      "Ghostty reports a theme",
-			ghostty:   "echo 'window-theme = dark'\necho 'theme = Nord'\n",
-			overrides: "theme = Dracula\n",
-			want:      "Nord",
-			wantKnown: true,
+			name:    "Ghostty reports a theme",
+			ghostty: "echo 'window-theme = dark'\necho 'theme = Nord'\n",
+			want:    "Nord",
 		},
 		{
-			name:      "Ghostty reports no theme",
-			ghostty:   "echo 'window-theme = dark'\n",
-			overrides: "theme = Dracula\n",
-			wantKnown: true,
+			name:    "Ghostty reports no theme",
+			ghostty: "echo 'window-theme = dark'\n",
 		},
 		{
-			name:      "ghostty fails",
-			ghostty:   "echo 'theme = Nord'\nexit 1\n",
-			overrides: "theme = Dracula\n",
-			want:      "Dracula",
-			wantKnown: true,
+			name:    "ghostty fails",
+			ghostty: "echo 'theme = Nord'\nexit 1\n",
+			wantErr: true,
 		},
 		{
-			name:      "no ghostty",
-			overrides: "theme = Dracula\n",
-			want:      "Dracula",
-			wantKnown: true,
-		},
-		{
-			name:      "no ghostty, no theme in the override file",
-			overrides: "font-size = 14\n",
-		},
-		{
-			name:      "no ghostty, empty theme in the override file",
-			overrides: "theme =\n",
+			name:    "no ghostty",
+			wantErr: true,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			stubGhostty(t, tt.ghostty)
-			path := filepath.Join(t.TempDir(), "overrides")
-			if err := os.WriteFile(path, []byte(tt.overrides), 0o644); err != nil {
-				t.Fatal(err)
-			}
 
-			got, known := Current(path)
-			if got != tt.want || known != tt.wantKnown {
-				t.Errorf("Current = %q, %v, want %q, %v", got, known, tt.want, tt.wantKnown)
+			got, err := Current()
+			if got != tt.want || (err != nil) != tt.wantErr {
+				t.Errorf("Current = %q, %v, want %q, error %v", got, err, tt.want, tt.wantErr)
 			}
 		})
-	}
-}
-
-func TestCurrentWithUnreadableOverrides(t *testing.T) {
-	stubGhostty(t, "")
-
-	if got, known := Current(t.TempDir()); got != "" || known {
-		t.Errorf("Current = %q, %v, want nothing known", got, known)
 	}
 }
 

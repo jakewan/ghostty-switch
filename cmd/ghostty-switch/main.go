@@ -287,7 +287,7 @@ func runTheme(cfg *config.Config, args []string) {
 	selected, err := theme.Browse(theme.Options{
 		CuratedThemes: themes,
 		All:           *allFlag,
-		Header:        func() string { return currentThemeHeader(cfg.OverrideFile) },
+		Header:        currentThemeHeader,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
@@ -309,10 +309,11 @@ func runTheme(cfg *config.Config, args []string) {
 }
 
 // currentThemeHeader returns the line that tells the user which theme they have, or
-// an empty string when that isn't known.
-func currentThemeHeader(overrideFile string) string {
-	name, known := theme.Current(overrideFile)
-	if !known {
+// an empty string when Ghostty can't say. Choosing a theme works without it, so that
+// is not reported as an error.
+func currentThemeHeader() string {
+	name, err := theme.Current()
+	if err != nil {
 		return ""
 	}
 	if name == "" {
