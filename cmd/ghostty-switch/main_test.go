@@ -646,8 +646,13 @@ func TestCLIConfigSwallowsSubcommandAllNames(t *testing.T) {
 			if !strings.Contains(output, "looks like a subcommand") {
 				t.Errorf("expected subcommand-swallowed warning, got: %s", output)
 			}
-			if want := "ghostty-switch --config ./" + name + " <command>\n"; !strings.Contains(output, want) {
-				t.Errorf("output = %q, want it to contain %q", output, want)
+			for _, want := range []string{
+				"ghostty-switch --config <path> " + name + " ...\n",
+				"ghostty-switch --config ./" + name + " <command>\n",
+			} {
+				if !strings.Contains(output, want) {
+					t.Errorf("output = %q, want it to contain %q", output, want)
+				}
 			}
 		})
 	}
