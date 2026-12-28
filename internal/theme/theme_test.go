@@ -36,7 +36,7 @@ func TestBrowseCurated(t *testing.T) {
 
 	selected, err := Browse(Options{
 		CuratedThemes: []string{"Nord", "TokyoNight", "Gruvbox Dark"},
-		Header:        "Current theme: Nord",
+		Header:        func() string { return "Current theme: Nord" },
 		FzfRun:        mockFzf,
 	})
 	if err != nil {
@@ -91,6 +91,10 @@ func TestBrowseEmptyCuratedThemes(t *testing.T) {
 	}
 
 	_, err := Browse(Options{
+		Header: func() string {
+			t.Error("the header was asked for with nothing to show it with")
+			return ""
+		},
 		FzfRun: mockFzf,
 	})
 	if err == nil {
@@ -173,15 +177,15 @@ func TestCurrentWithUnreadableOverrides(t *testing.T) {
 // output open after the script itself is stopped. The command after it matters: a
 // shell may replace itself with its last command, leaving no child to do that.
 func TestConfiguredThemeGivesUp(t *testing.T) {
-	stubGhostty(t, "echo 'theme = Nord'\n/bin/sleep 10\necho done\n")
+	stubGhostty(t, "echo 'theme = Nord'\n/bin/sleep 5\necho done\n")
 
 	start := time.Now()
 	// Long enough for the script to reach its sleep, or this tests nothing.
-	got, err := configuredTheme(time.Second)
+	got, err := configuredTheme(2 * time.Second)
 	if err == nil {
 		t.Errorf("configuredTheme = %q, want an error", got)
 	}
-	if took := time.Since(start); took > 6*time.Second {
-		t.Errorf("configuredTheme took %v, want it to stop at its limit", took)
+	if took := time.Since(start); took > 3500*time.Millisecond {
+		t.Errorf("configuredTheme took %v, want it to stop soon after its limit", took)
 	}
 }

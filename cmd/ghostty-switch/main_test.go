@@ -610,6 +610,33 @@ func TestCLIThemeShowsCurrent(t *testing.T) {
 	}
 }
 
+// TestCLIThemeWithNothingToPick pins that a config without themes is reported
+// without asking Ghostty anything first, since that can be slow.
+func TestCLIThemeWithNothingToPick(t *testing.T) {
+	bin := buildBinary(t)
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "config.yml")
+	config := "override-file: " + filepath.Join(dir, "overrides") + "\n"
+	if err := os.WriteFile(configPath, []byte(config), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	stubDir := stubFzf(t)
+	writeStub(t, stubDir, "ghostty", "echo asked > \"$HOME/ghostty-asked\"\n")
+
+	cmd := exec.Command(bin, "--config", configPath, "theme")
+	cmd.Env = []string{"HOME=" + dir, "PATH=" + stubDir}
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Error("exit status = 0, want a failure")
+	}
+	if !strings.Contains(string(out), "curated-themes not configured") {
+		t.Errorf("output = %q, want it to say no themes are configured", out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "ghostty-asked")); !os.IsNotExist(err) {
+		t.Errorf("ghostty was run (stat: %v), want it left alone", err)
+	}
+}
+
 // TestCLIFontHasNoHeader pins that the font picker is not given the theme.
 func TestCLIFontHasNoHeader(t *testing.T) {
 	bin := buildBinary(t)

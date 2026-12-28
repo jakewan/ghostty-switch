@@ -287,7 +287,7 @@ func runTheme(cfg *config.Config, args []string) {
 	selected, err := theme.Browse(theme.Options{
 		CuratedThemes: themes,
 		All:           *allFlag,
-		Header:        currentThemeHeader(cfg.OverrideFile),
+		Header:        func() string { return currentThemeHeader(cfg.OverrideFile) },
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)

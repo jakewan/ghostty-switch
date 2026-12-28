@@ -13,8 +13,11 @@ import (
 type RunFunc func(items []string, prompt, header string) (string, error)
 
 // Run pipes items into fzf with the given prompt and returns the selected
-// item. An empty header is left out, so that one the user set in fzf's own
-// options still shows. Returns empty string and nil error if the user cancelled.
+// item. Returns empty string and nil error if the user cancelled.
+//
+// An empty header is left out, because fzf reads its arguments after
+// FZF_DEFAULT_OPTS (ParseOptions in its src/options.go), so passing one would hide
+// a header the user set there.
 func Run(items []string, prompt, header string) (string, error) {
 	input := strings.Join(items, "\n")
 

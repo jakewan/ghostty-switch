@@ -16,8 +16,8 @@ ghostty-switch has no releases yet, so the supported version is the current `mai
 
 ghostty-switch runs with your own permissions, makes no network connections and handles no credentials.
 
-- **Files:** it reads its config file and, if you name one, a file of themes. It reads the file that `override-file` names, and replaces the whole of it on a change, creating the directory if needed.
-- **Programs:** it runs `fzf` for the interactive pickers, `ghostty` to list themes and `ps` to find the Ghostty it runs in. It uses the first of each on your `PATH`.
+- **Files:** it reads its config file and, if you name one, a file of themes. It reads the file that `override-file` names, and replaces the whole of it on a change, creating the directory if needed. To find the current theme, it has Ghostty read your Ghostty config, and Ghostty creates a template config file if you have none.
+- **Programs:** it runs `fzf` for the interactive pickers, `ghostty` to list themes and to find the current one, and `ps` to find the Ghostty it runs in. It uses the first of each on your `PATH`.
 - **Signals:** after a change it sends `SIGUSR2` to the nearest process above it named `ghostty`, and only when `TERM_PROGRAM` and `TERM_PROGRAM_VERSION` name a Ghostty version known to reload on that signal. It does not check the version of the process itself. If those variables describe a different Ghostty, the signal can close one older than 1.2.0, with every terminal in it.
 
 **Treat a config file from someone else as you would a script.** A profile can set any Ghostty setting, including `command`, which names a program for Ghostty to run, and `override-file` can name any file you are able to write, whose contents would then be replaced.
