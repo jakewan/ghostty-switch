@@ -12,7 +12,7 @@ func TestBrowse(t *testing.T) {
 		{Name: "JetBrains (18)", Family: "JetBrains Mono", Size: 18},
 	}
 
-	mockFzf := func(items []string, prompt string) (string, error) {
+	mockFzf := func(items []string, prompt, _ string) (string, error) {
 		if len(items) != 2 {
 			t.Errorf("expected 2 items, got %d", len(items))
 		}
@@ -40,7 +40,7 @@ func TestBrowseCancelled(t *testing.T) {
 		{Name: "Mono", Family: "Mono", Size: 14},
 	}
 
-	mockFzf := func(_ []string, _ string) (string, error) {
+	mockFzf := func(_ []string, _, _ string) (string, error) {
 		return "", nil
 	}
 
@@ -54,7 +54,7 @@ func TestBrowseCancelled(t *testing.T) {
 }
 
 func TestBrowseNoFonts(t *testing.T) {
-	mockFzf := func(_ []string, _ string) (string, error) {
+	mockFzf := func(_ []string, _, _ string) (string, error) {
 		t.Fatal("fzf should not be called")
 		return "", nil
 	}

@@ -1,12 +1,19 @@
 package theme
 
 import (
+	"context"
 	"fmt"
 	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/jakewan/ghostty-switch/internal/fzf"
+	"github.com/jakewan/ghostty-switch/internal/overrides"
 )
+
+// showConfigLimit is how long Ghostty gets to report its config. The theme it
+// reports is only a hint, so a slow answer must not hold up the picker.
+const showConfigLimit = 2 * time.Second
 
 // Options configures theme browsing behavior.
 type Options struct {
@@ -14,6 +21,8 @@ type Options struct {
 	CuratedThemes []string
 	// All selects from all Ghostty themes instead of the curated list.
 	All bool
+	// Header is shown with the list, or left out when empty.
+	Header string
 	// FzfRun allows injecting a mock fzf function for testing.
 	FzfRun fzf.RunFunc
 }
@@ -50,7 +59,55 @@ func Browse(opts Options) (string, error) {
 		prompt = "Theme (all): "
 	}
 
-	return run(items, prompt)
+	return run(items, prompt, opts.Header)
+}
+
+// Current returns the theme Ghostty is configured to use, which is empty when no
+// theme is set. known is false when there is no telling.
+//
+// It asks Ghostty first because overrideFile doesn't show a theme set in the user's
+// own Ghostty config. When Ghostty can't answer, it takes the theme from
+// overrideFile.
+func Current(overrideFile string) (name string, known bool) {
+	name, err := configuredTheme(showConfigLimit)
+	if err == nil {
+		return name, true
+	}
+
+	settings, err := overrides.Read(overrideFile)
+	if err != nil {
+		return "", false
+	}
+	name = settings["theme"]
+	return name, name != ""
+}
+
+// configuredTheme returns the theme in Ghostty's config files, or an empty string
+// if they set none. It gives up after limit.
+//
+// Ghostty's own help says +show-config prints the settings that differ from the
+// defaults, so a config without a theme has no such line. It prints a name even
+// when it can't find that theme.
+func configuredTheme(limit time.Duration) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, "ghostty", "+show-config")
+	// Without this, a child that outlives ghostty and holds its output open would
+	// keep Output waiting past the limit.
+	cmd.WaitDelay = limit
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("running ghostty +show-config: %w", err)
+	}
+
+	for line := range strings.SplitSeq(string(out), "\n") {
+		key, value, _ := strings.Cut(line, "=")
+		if strings.TrimSpace(key) == "theme" {
+			return strings.TrimSpace(value), nil
+		}
+	}
+	return "", nil
 }
 
 // listAllThemes runs ghostty +list-themes and parses the output.

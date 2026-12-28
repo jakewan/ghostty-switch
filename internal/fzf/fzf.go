@@ -10,14 +10,19 @@ import (
 
 // RunFunc is the type for the fzf execution function, allowing injection
 // in tests.
-type RunFunc func(items []string, prompt string) (string, error)
+type RunFunc func(items []string, prompt, header string) (string, error)
 
 // Run pipes items into fzf with the given prompt and returns the selected
-// item. Returns empty string and nil error if the user cancelled.
-func Run(items []string, prompt string) (string, error) {
+// item. An empty header is left out, so that one the user set in fzf's own
+// options still shows. Returns empty string and nil error if the user cancelled.
+func Run(items []string, prompt, header string) (string, error) {
 	input := strings.Join(items, "\n")
 
-	cmd := exec.Command("fzf", "--prompt", prompt)
+	args := []string{"--prompt", prompt}
+	if header != "" {
+		args = append(args, "--header", header)
+	}
+	cmd := exec.Command("fzf", args...)
 	cmd.Stdin = strings.NewReader(input)
 	cmd.Stderr = os.Stderr
 

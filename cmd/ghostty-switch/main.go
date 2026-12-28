@@ -287,6 +287,7 @@ func runTheme(cfg *config.Config, args []string) {
 	selected, err := theme.Browse(theme.Options{
 		CuratedThemes: themes,
 		All:           *allFlag,
+		Header:        currentThemeHeader(cfg.OverrideFile),
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
@@ -305,6 +306,19 @@ func runTheme(cfg *config.Config, args []string) {
 
 	fmt.Printf("Theme set to: %s\n", selected)
 	reloadGhostty()
+}
+
+// currentThemeHeader returns the line that tells the user which theme they have, or
+// an empty string when that isn't known.
+func currentThemeHeader(overrideFile string) string {
+	name, known := theme.Current(overrideFile)
+	if !known {
+		return ""
+	}
+	if name == "" {
+		name = "none"
+	}
+	return "Current theme: " + name
 }
 
 func runFont(cfg *config.Config, args []string) {
