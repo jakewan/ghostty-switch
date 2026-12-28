@@ -69,7 +69,7 @@ func TestRunExitStatus(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			stubFzf(t, tt.output, tt.status)
 
-			got, err := Run([]string{"Nord", "Zenburn"}, "Theme: ")
+			got, err := Run([]string{"Nord", "Zenburn"}, "Theme: ", "")
 
 			if tt.wantErr == "" && err != nil {
 				t.Fatalf("Run: %v", err)
@@ -79,6 +79,38 @@ func TestRunExitStatus(t *testing.T) {
 			}
 			if got != tt.want {
 				t.Errorf("selected = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestRunHeader(t *testing.T) {
+	tests := []struct {
+		name   string
+		header string
+		want   string
+	}{
+		{name: "given", header: "Current theme: Nord", want: "--prompt|Theme: |--header|Current theme: Nord|"},
+		{name: "empty", want: "--prompt|Theme: |"},
+		{name: "not allowed in an argument", header: "Current theme: No\x00rd", want: "--prompt|Theme: |"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			// Print the arguments as the selection, so that Run returns them.
+			script := "#!/bin/sh\nprintf '%s|' \"$@\"\n"
+			if err := os.WriteFile(filepath.Join(dir, "fzf"), []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", dir)
+
+			got, err := Run([]string{"Nord"}, "Theme: ", tt.header)
+			if err != nil {
+				t.Fatalf("Run: %v", err)
+			}
+			if got != tt.want {
+				t.Errorf("fzf arguments = %q, want %q", got, tt.want)
 			}
 		})
 	}

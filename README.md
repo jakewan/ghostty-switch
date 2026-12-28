@@ -111,6 +111,8 @@ To check the setup, run one of your profiles in Ghostty, such as `ghostty-switch
 
 `theme`, `font` and `profile` write the selected settings to the override file specified in your config. Every write replaces the entire file to prevent stale settings from accumulating.
 
+The theme picker shows the theme your Ghostty config sets. It asks Ghostty, so that includes one you set yourself, while `current` lists only the override file. When Ghostty can't be asked, the picker opens without it.
+
 `reset` removes every setting from the override file, so your own Ghostty config applies again. It leaves the file itself in place, because Ghostty reports an error for a missing file if your `config-file` line has no `?`.
 
 Ghostty doesn't watch its config files, so ghostty-switch then sends it the signal it reloads on (`SIGUSR2`). The reload covers every window, tab and split of the Ghostty you ran the command in, and applies any other pending edits to your Ghostty config too. Some settings, such as `background-opacity` on macOS, only change after Ghostty restarts, and a terminal whose font size you changed by hand keeps that size.

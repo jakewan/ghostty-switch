@@ -518,6 +518,170 @@ func TestCLIResetReportsFailure(t *testing.T) {
 	}
 }
 
+// TestCLIThemeShowsCurrent pins what the theme picker says about the theme in use,
+// and that finding it never keeps the picker from working.
+func TestCLIThemeShowsCurrent(t *testing.T) {
+	bin := buildBinary(t)
+
+	// reports is a ghostty whose +show-config prints lines.
+	reports := func(lines string) string {
+		return "case $1 in\n" +
+			"+show-config) printf '" + lines + "' ;;\n" +
+			"+list-themes) printf 'Zenburn (resources)\\nNord (resources)\\n' ;;\n" +
+			"*) exit 1 ;;\nesac\n"
+	}
+
+	tests := []struct {
+		name string
+		// ghostty is the body of the stand-in for ghostty, or empty for none.
+		ghostty   string
+		overrides string
+		args      []string
+		want      string // the header, or empty for none
+	}{
+		{
+			name:      "Ghostty's answer wins over the override file",
+			ghostty:   reports(`font-size = 14\ntheme = Nord\n`),
+			overrides: "theme = Dracula\n",
+			want:      "Current theme: Nord",
+		},
+		{
+			name:    "a theme for light and one for dark",
+			ghostty: reports(`theme = light:Nord,dark:Zenburn\n`),
+			want:    "Current theme: light:Nord,dark:Zenburn",
+		},
+		{
+			name:      "Ghostty has no theme",
+			ghostty:   reports(`font-size = 14\n`),
+			overrides: "theme = Dracula\n",
+			want:      "Current theme: none",
+		},
+		{
+			name:    "a setting whose name only ends in theme",
+			ghostty: reports(`window-theme = dark\n`),
+			want:    "Current theme: none",
+		},
+		{
+			name:    "every theme",
+			ghostty: reports(`theme = Nord\n`),
+			args:    []string{"--all"},
+			want:    "Current theme: Nord",
+		},
+		{
+			name:      "no ghostty",
+			overrides: "theme = Dracula\n",
+		},
+		{
+			name:      "ghostty fails",
+			ghostty:   "echo 'theme = Nord'\nexit 1\n",
+			overrides: "theme = Dracula\n",
+		},
+		{
+			name:    "a theme that can't be passed to fzf",
+			ghostty: reports(`theme = No\000rd\n`),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			configPath := writeChangeConfig(t, dir)
+			if err := os.WriteFile(filepath.Join(dir, "overrides"), []byte(tt.overrides), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			stubDir := stubFzf(t)
+			if tt.ghostty != "" {
+				writeStub(t, stubDir, "ghostty", tt.ghostty)
+			} else if err := os.Remove(filepath.Join(stubDir, "ghostty")); err != nil {
+				t.Fatal(err)
+			}
+
+			out := runPicker(t, bin, dir, configPath, stubDir, append([]string{"theme"}, tt.args...)...)
+
+			if !strings.Contains(out, "Theme set to: ") {
+				t.Errorf("output = %q, want the selected theme", out)
+			}
+			if got := fzfHeader(t, dir); got != tt.want {
+				t.Errorf("header = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestCLIThemeWithNothingToPick pins that a config without themes is reported
+// without asking Ghostty anything first, since that can be slow.
+func TestCLIThemeWithNothingToPick(t *testing.T) {
+	bin := buildBinary(t)
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "config.yml")
+	config := "override-file: " + filepath.Join(dir, "overrides") + "\n"
+	if err := os.WriteFile(configPath, []byte(config), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	stubDir := stubFzf(t)
+	writeStub(t, stubDir, "ghostty", "echo asked > \"$HOME/ghostty-asked\"\n")
+
+	cmd := exec.Command(bin, "--config", configPath, "theme")
+	cmd.Env = []string{"HOME=" + dir, "PATH=" + stubDir}
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Error("exit status = 0, want a failure")
+	}
+	if !strings.Contains(string(out), "curated-themes not configured") {
+		t.Errorf("output = %q, want it to say no themes are configured", out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "ghostty-asked")); !os.IsNotExist(err) {
+		t.Errorf("ghostty was run (stat: %v), want it left alone", err)
+	}
+}
+
+// TestCLIFontHasNoHeader pins that the font picker is not given the theme.
+func TestCLIFontHasNoHeader(t *testing.T) {
+	bin := buildBinary(t)
+	dir := t.TempDir()
+	configPath := writeChangeConfig(t, dir)
+	stubDir := stubFzf(t)
+	writeStub(t, stubDir, "ghostty", "echo 'theme = Nord'\n")
+
+	runPicker(t, bin, dir, configPath, stubDir, "font")
+
+	if got := fzfHeader(t, dir); got != "" {
+		t.Errorf("header = %q, want none", got)
+	}
+}
+
+// runPicker runs bin with args, dir as its HOME and only stubDir on PATH, and
+// returns what it printed.
+func runPicker(t *testing.T, bin, dir, configPath, stubDir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command(bin, append([]string{"--config", configPath}, args...)...)
+	cmd.Env = []string{"HOME=" + dir, "PATH=" + stubDir}
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %v\n%s", args, err, out)
+	}
+	return string(out)
+}
+
+// fzfHeader returns the header the stand-in for fzf was given, or an empty string
+// if it was given none.
+func fzfHeader(t *testing.T, dir string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(dir, "fzf-args"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := strings.Split(string(data), "\n")
+	i := slices.Index(args, "--header")
+	if i < 0 {
+		return ""
+	}
+	if args[i+1] == "" {
+		t.Error("fzf was given an empty header")
+	}
+	return args[i+1]
+}
+
 // TestCLIPickerReportsUnreadableOverrides pins that the commands that keep the
 // other settings give up when they can't read them.
 func TestCLIPickerReportsUnreadableOverrides(t *testing.T) {
@@ -551,6 +715,10 @@ func TestCLIPickerReportsUnreadableOverrides(t *testing.T) {
 			}
 			if stdout.String() != "" {
 				t.Errorf("stdout = %q, want nothing", stdout.String())
+			}
+			// Reading the arguments fails the test if the picker never ran.
+			if got := fzfHeader(t, dir); got != "" {
+				t.Errorf("header = %q, want none", got)
 			}
 		})
 	}
@@ -1102,15 +1270,23 @@ func writeChangeConfig(t *testing.T, dir string) string {
 }
 
 // stubFzf writes a stand-in for fzf that selects the first item, and returns
-// the directory to put on PATH.
+// the directory to put on PATH. It writes the arguments it was given, one per
+// line, to fzf-args in HOME. The directory also gets a ghostty that fails, so that
+// no test asks an installed one about the developer's own config.
 func stubFzf(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	stub := "#!/bin/sh\nread -r first\nprintf '%s\\n' \"$first\"\n"
-	if err := os.WriteFile(filepath.Join(dir, "fzf"), []byte(stub), 0o755); err != nil {
+	writeStub(t, dir, "fzf", "printf '%s\\n' \"$@\" > \"$HOME/fzf-args\"\nread -r first\nprintf '%s\\n' \"$first\"\n")
+	writeStub(t, dir, "ghostty", "exit 1\n")
+	return dir
+}
+
+// writeStub writes a shell script named name to dir, replacing one already there.
+func writeStub(t *testing.T, dir, name, body string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	return dir
 }
 
 // stubPs adds a stand-in for ps to dir. It copies the override file as it stands

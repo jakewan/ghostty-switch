@@ -34,7 +34,7 @@ func Browse(opts Options) (map[string]string, error) {
 		lookup[f.Name] = f
 	}
 
-	selected, err := run(names, "Font: ")
+	selected, err := run(names, "Font: ", "")
 	if err != nil {
 		return nil, err
 	}
