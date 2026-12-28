@@ -630,12 +630,19 @@ func TestCLIConfigSwallowsSubcommandAllNames(t *testing.T) {
 	bin := buildBinary(t)
 	for _, name := range []string{"theme", "profile", "font", "current", "reset"} {
 		t.Run(name, func(t *testing.T) {
+			var stdout, stderr strings.Builder
 			cmd := exec.Command(bin, "--config", name)
-			out, err := cmd.CombinedOutput()
-			if err == nil {
-				t.Fatalf("expected non-zero exit when --config swallows %q", name)
+			cmd.Stdout, cmd.Stderr = &stdout, &stderr
+			err := cmd.Run()
+
+			var exitErr *exec.ExitError
+			if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 {
+				t.Errorf("run = %v, want exit status 1", err)
 			}
-			output := string(out)
+			if stdout.String() != "" {
+				t.Errorf("stdout = %q, want nothing", stdout.String())
+			}
+			output := stderr.String()
 			if !strings.Contains(output, "looks like a subcommand") {
 				t.Errorf("expected subcommand-swallowed warning, got: %s", output)
 			}
